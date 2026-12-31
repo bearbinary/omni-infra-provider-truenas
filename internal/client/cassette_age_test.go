@@ -7,7 +7,7 @@ import (
 )
 
 // TestCassettesNotStale fails when any cassette under
-// `internal/client/testdata/cassettes/` was introduced by a git commit
+// `internal/client/testdata/cassettes/27/` was introduced by a git commit
 // older than the staleness threshold. Cassettes are snapshots of TrueNAS
 // behavior at record time; if the production API shape changes (param
 // rename, new required field, response field removal, new error code),
@@ -25,7 +25,11 @@ import (
 //
 // To refresh cassettes:
 //
-//	make test-record    # requires TRUENAS_TEST_HOST + TRUENAS_TEST_API_KEY
+//	make test-record    # see the variables below
+//
+// Recording needs TRUENAS_TEST_HOST, TRUENAS_TEST_API_KEY,
+// TRUENAS_TEST_API_USERNAME, TRUENAS_TEST_POOL and
+// TRUENAS_TEST_NETWORK_INTERFACE.
 //
 // Override the staleness window for CI experiments or long-range investigations:
 //
@@ -35,5 +39,5 @@ import (
 func TestCassettesNotStale(t *testing.T) {
 	t.Parallel()
 
-	testutil.CassettesNotStale(t, "testdata/cassettes", 0)
+	testutil.CassettesNotStale(t, testutil.CassetteDir27, 0)
 }

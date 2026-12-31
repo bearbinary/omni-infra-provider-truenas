@@ -26,8 +26,14 @@ omniEndpoint: "https://omni.example.com"
 
 ## @section TrueNAS Connection
 # -- TrueNAS host — the provider connects via WebSocket JSON-RPC 2.0.
-# Requires TrueNAS SCALE 25.10+ (Goldeye). REST v2.0 is NOT supported.
+# Requires TrueNAS 25.04 or later. REST v2.0 is NOT supported.
 truenasHost: "truenas.local"
+
+# -- TrueNAS account that owns the API key. Optional now, required on TrueNAS 28.
+truenasApiUsername: ""
+
+# -- Login mechanism: auto (default), plain or scram. scram needs TrueNAS 27 or later and a username.
+truenasAuthMechanism: "auto"
 
 # -- Set to true only if TrueNAS uses a self-signed certificate.
 # WARNING: Disabling TLS verification allows MITM attacks — avoid in production.
@@ -37,7 +43,7 @@ truenasInsecureSkipVerify: false
 provider:
   id: "truenas"
   name: "TrueNAS"
-  description: "TrueNAS SCALE infrastructure provider"
+  description: "TrueNAS infrastructure provider"
 
 ## @section VM Defaults
 defaults:

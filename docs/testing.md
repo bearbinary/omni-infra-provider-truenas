@@ -1,6 +1,6 @@
 # Testing Guide
 
-> **This provider requires TrueNAS SCALE 25.04+ (JSON-RPC 2.0 API). The legacy REST v2.0 API is NOT supported.**
+> **This provider requires TrueNAS 25.04 or later (JSON-RPC 2.0 API). TrueNAS 27 is the primary version, but no TrueNAS 27 test recordings exist yet. The legacy REST v2.0 API is NOT supported.**
 
 This document covers how to test the Omni TrueNAS infrastructure provider at every level — from unit tests on your laptop to full end-to-end provisioning with Omni.
 
@@ -18,6 +18,33 @@ This document covers how to test the Omni TrueNAS infrastructure provider at eve
 **CI does not run live TrueNAS tests.** Two reasons: (1) GitHub-hosted runners cannot reach a home/lab TrueNAS, and (2) storing live TrueNAS credentials in a public repo's secret store widens the blast radius of any token leak. The `.github/workflows/e2e.yaml` workflow is `workflow_dispatch`-only as a placeholder for future self-hosted runner use — it is not scheduled.
 
 Cassette-replay integration tests in CI cover the JSON-RPC surface against recorded TrueNAS responses, so schema drift is still caught without real hardware.
+
+The maintainer's NAS now runs TrueNAS 27, so 25.x can no longer be tested live. The existing recorded cassettes cover 25.10.
+
+### Cassette sets
+
+Each package keeps two sets of recorded cassettes:
+
+| Set | Location | Status |
+|---|---|---|
+| TrueNAS 25.x | `testdata/cassettes/` | Frozen |
+| TrueNAS 27 | `testdata/cassettes/27/` | No recordings exist yet |
+
+`make test-record` writes only into `27/`, and the freshness check (`TestCassettesNotStale`) applies only to the 27 set.
+
+**Recording creates and deletes real datasets, zvols, and VMs on the target system.** To record, set these variables and run `make test-record`:
+
+```bash
+export TRUENAS_TEST_HOST="192.168.1.100"
+export TRUENAS_TEST_API_KEY="1-your-api-key-here"
+export TRUENAS_TEST_API_USERNAME="omni-provider"
+export TRUENAS_TEST_POOL="default"
+export TRUENAS_TEST_NETWORK_INTERFACE="vlan100"
+
+make test-record
+```
+
+Record with a pool named `default` and an interface named `vlan100`, because some tests compare those names with the recorded responses on replay. If `TRUENAS_TEST_API_USERNAME` is not set, recording fails with `TRUENAS_TEST_API_USERNAME must be set to record cassettes`. A test that fails or skips saves no recording.
 
 ---
 
@@ -61,8 +88,8 @@ Exercises the full client CRUD lifecycle against a real TrueNAS instance. VMs ar
 
 ### Prerequisites
 
-1. **TrueNAS SCALE 25.04+** installed (VM or bare metal)
-2. A **ZFS pool** (default: `tank`)
+1. **TrueNAS 25.04 or later** installed (VM or bare metal)
+2. A **ZFS pool** (default: `default`)
 3. A **network interface** for VM NICs — bridge (e.g., `br0`), VLAN (e.g., `vlan666`), or physical interface (e.g., `enp5s0`)
 4. A **TrueNAS API key** — create under System > API Keys
 
@@ -71,10 +98,13 @@ Exercises the full client CRUD lifecycle against a real TrueNAS instance. VMs ar
 ```bash
 export TRUENAS_TEST_HOST="192.168.1.100"
 export TRUENAS_TEST_API_KEY="1-your-api-key-here"
+export TRUENAS_TEST_API_USERNAME="omni-provider"
 
-# Optional overrides (defaults shown):
+# The tests that need a NIC skip when this is not set:
+export TRUENAS_TEST_NETWORK_INTERFACE="br0"
+
+# Optional override (the default pool name is "default"):
 export TRUENAS_TEST_POOL="tank"
-export TRUENAS_TEST_NIC_ATTACH="br0"
 
 make test-integration
 ```
@@ -96,7 +126,7 @@ All tests clean up after themselves via `t.Cleanup()`. If a test is interrupted,
 
 If you don't have a TrueNAS instance available:
 
-1. Download TrueNAS SCALE 25.04+ from `download.truenas.com/`
+1. Download TrueNAS 27 (25.04 or later also works) from `download.truenas.com/`
 2. Create a VM on any hypervisor (Proxmox, VMware, VirtualBox, libvirt):
    - **CPU**: 2 cores (no nested virt flags needed)
    - **RAM**: 8 GB
@@ -131,7 +161,7 @@ Phase 2 requires nested virtualization — the TrueNAS VM must be able to run KV
 | Data disks | 2x 20 GB | 2x 100 GB |
 | Network | 1 bridged NIC | 1 bridged NIC + VLAN trunk |
 
-> **Apple Silicon note:** TrueNAS SCALE is x86_64-only. On Apple Silicon Macs, UTM would need to emulate x86 (not virtualize), which is unusably slow. Use a remote x86 Linux machine or cloud instance instead.
+> **Apple Silicon note:** TrueNAS is x86_64-only. On Apple Silicon Macs, UTM would need to emulate x86 (not virtualize), which is unusably slow. Use a remote x86 Linux machine or cloud instance instead.
 
 #### Hypervisor Configuration for Nested Virt
 
@@ -171,6 +201,7 @@ docker run -d --network=host \
   -e OMNI_SERVICE_ACCOUNT_KEY="<key>" \
   -e TRUENAS_HOST="192.168.1.100" \
   -e TRUENAS_API_KEY="<key>" \
+  -e TRUENAS_API_USERNAME="omni-provider" \
   -e DEFAULT_POOL="tank" \
   -e DEFAULT_NETWORK_INTERFACE="br0" \
   ghcr.io/bearbinary/omni-infra-provider-truenas:latest
@@ -217,7 +248,7 @@ For reproducible TrueNAS test instances, use [rgl/truenas-scale-vagrant](https:/
 git clone https://github.com/rgl/truenas-scale-vagrant
 cd truenas-scale-vagrant
 
-# Build a TrueNAS SCALE Vagrant box (requires Packer + QEMU)
+# Build a TrueNAS Vagrant box (requires Packer + QEMU)
 make build
 
 # Start a disposable TrueNAS instance
@@ -278,6 +309,7 @@ carefully.
 | TrueNAS Version | API | VM Backend | Provider Support |
 |---|---|---|---|
 | 24.10.x (Electric Eel) | REST v2.0 only | KVM/libvirt | **Not supported** |
-| **25.04.x+ (Fangtooth)** | JSON-RPC 2.0 (+ deprecated REST) | Incus + classic KVM | **Supported** |
+| **25.04.x (Fangtooth) and 25.10.x (Goldeye)** | JSON-RPC 2.0 (+ deprecated REST) | Incus + classic KVM | **Supported** |
+| **27.x** | JSON-RPC 2.0 (REST removed) | Not documented here | **Supported, primary version** |
 
 This provider uses JSON-RPC 2.0 exclusively. The REST v2.0 API is not supported.

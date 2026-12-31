@@ -33,9 +33,9 @@ Two videos. V1 is the pinned channel intro. V2 is the searchable companion to th
 ### Description (publish-ready)
 
 ```
-I'm Zac Clifton — infrastructure engineer, maintainer of omni-infra-provider-truenas, daily-driver of a Talos + Omni cluster on a TrueNAS SCALE box.
+I'm Zac Clifton, infrastructure engineer, maintainer of omni-infra-provider-truenas, daily-driver of a Talos + Omni cluster on a TrueNAS box.
 
-This channel covers the parts of self-hosted Kubernetes that nobody else writes about: Talos Linux, Sidero Omni, TrueNAS SCALE, ZFS-backed storage, sizing for real workloads, and the failure modes that bite you in week three.
+This channel covers the parts of self-hosted Kubernetes that nobody else writes about: Talos Linux, Sidero Omni, TrueNAS, ZFS-backed storage, sizing for real workloads, and the failure modes that bite you in week three.
 
 If you've got a NAS and you want a real cluster on it, you're in the right place.
 
@@ -60,7 +60,7 @@ Issues, questions, broken setups: file an issue on the repo. Contribution model 
 **[0:20–0:45 — Identity, face-cam]**
 
 > I'm Zac Clifton. I'm an infrastructure engineer. I've spent a long time around Kubernetes, around storage systems, around the messy real-world parts of running this stuff at home and at work.
-> The tool I build and maintain is called `omni-infra-provider-truenas`. It's MIT-licensed, and it turns a TrueNAS SCALE box into a fleet of Talos Linux VMs that Sidero Omni can manage as a real Kubernetes cluster.
+> The tool I build and maintain is called `omni-infra-provider-truenas`. It's MIT-licensed, and it turns a TrueNAS box into a fleet of Talos Linux VMs that Sidero Omni can manage as a real Kubernetes cluster.
 
 **[0:45–1:30 — The gap, face-cam, leaning in]**
 
@@ -116,7 +116,7 @@ Issues, questions, broken setups: file an issue on the repo. Contribution model 
 ### Description (publish-ready)
 
 ```
-The complete walkthrough: TrueNAS SCALE 25.04+ box to a real, multi-node Kubernetes cluster managed by Sidero Omni — using Talos Linux VMs and the omni-infra-provider-truenas project.
+The complete walkthrough: TrueNAS 27 box (25.04+ supported) to a real, multi-node Kubernetes cluster managed by Sidero Omni, using Talos Linux VMs and the omni-infra-provider-truenas project.
 
 Chapters:
 00:00 — What we're building
@@ -146,7 +146,7 @@ Issues > stars. File an issue on the repo if something breaks.
 
 **[0:00–0:30 — COLD OPEN, face-cam]**
 
-> If you've got a TrueNAS SCALE box and you want a real, multi-node Kubernetes cluster on it — no Proxmox, no second machine, no abandoning ZFS — this is the video. We're going from cold NAS to a working cluster running an actual workload. I'll name every gotcha I've hit doing this for real. Let's go.
+> If you've got a TrueNAS box and you want a real, multi-node Kubernetes cluster on it, with no Proxmox, no second machine, and no abandoning ZFS, this is the video. We're going from cold NAS to a working cluster running an actual workload. I'll name every gotcha I've hit doing this for real. Let's go.
 
 **[0:30–1:00 — Title card + intro tag]**
 
@@ -156,7 +156,7 @@ Issues > stars. File an issue on the repo if something breaks.
 **[1:00–2:00 — The stack, face-cam with on-screen text labels]**
 
 > Three pieces.
-> [SCREEN: TrueNAS logo] TrueNAS SCALE 25.04 or newer. Hosts the VMs. Provides ZFS storage.
+> [SCREEN: TrueNAS logo] TrueNAS 27, or anything back to 25.04. Hosts the VMs. Provides ZFS storage.
 > [SCREEN: Omni logo] Sidero Omni. The Kubernetes management platform. Free tier covers homelab. Self-host if you want.
 > [SCREEN: Talos logo] Talos Linux. Runs inside each VM. Immutable, no SSH, no shell. You manage it through APIs.
 > And the glue is the provider I maintain. It listens to Omni and creates Talos VMs on TrueNAS automatically.

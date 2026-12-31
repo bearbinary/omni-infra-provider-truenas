@@ -14,6 +14,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/bearbinary/omni-infra-provider-truenas/internal/client"
+	"github.com/bearbinary/omni-infra-provider-truenas/internal/testutil"
 )
 
 func init() {
@@ -21,15 +22,6 @@ func init() {
 		_ = godotenv.Load("../../.env")
 		_ = godotenv.Load("../../.env.test")
 	}
-}
-
-// cleanupCassettePath returns the cassette file path for the current test.
-func cleanupCassettePath(t *testing.T) string {
-	t.Helper()
-
-	name := strings.ReplaceAll(t.Name(), "/", "__")
-
-	return filepath.Join("testdata", "cassettes", name+".json")
 }
 
 func testClient(t *testing.T) *client.Client {
@@ -40,8 +32,14 @@ func testClient(t *testing.T) *client.Client {
 
 	// Live or Record mode
 	if host != "" {
+		username := os.Getenv("TRUENAS_TEST_API_USERNAME")
+		if username == "" && os.Getenv("RECORD_CASSETTES") != "" {
+			t.Fatal("TRUENAS_TEST_API_USERNAME must be set to record cassettes")
+		}
+
 		c, err := client.New(client.Config{
 			Host:               host,
+			Username:           username,
 			APIKey:             apiKey,
 			InsecureSkipVerify: true,
 		})
@@ -52,7 +50,11 @@ func testClient(t *testing.T) *client.Client {
 			client.ReplaceTransport(c, rec)
 
 			t.Cleanup(func() {
-				path := cleanupCassettePath(t)
+				if t.Failed() || t.Skipped() {
+					return
+				}
+
+				path := filepath.Join(testutil.CassetteDir27, testutil.CassetteName(t))
 				if err := rec.Save(path); err != nil {
 					t.Errorf("failed to save cassette: %v", err)
 				} else {
@@ -67,7 +69,7 @@ func testClient(t *testing.T) *client.Client {
 	}
 
 	// Replay mode
-	path := cleanupCassettePath(t)
+	path := filepath.Join(testutil.ReplayDir(t), testutil.CassetteName(t))
 	if _, err := os.Stat(path); err == nil {
 		replay := client.NewReplayTransport(t, path)
 		c := client.NewReplayClient(replay)
@@ -78,7 +80,7 @@ func testClient(t *testing.T) *client.Client {
 	}
 
 	if os.Getenv("CI_REQUIRE_CASSETTES") != "" {
-		t.Fatalf("cassette missing and CI_REQUIRE_CASSETTES is set: %s — re-record with `make test-record` or delete the test", path)
+		t.Fatalf("frozen cassette missing and CI_REQUIRE_CASSETTES is set: %s; restore the file or delete the test (`make test-record` writes only TrueNAS 27 recordings)", path)
 	}
 
 	t.Skip("no TrueNAS connection and no cassette at " + path)
@@ -195,10 +197,10 @@ func TestIntegration_OrphanVMCleanup(t *testing.T) {
 	// ("Managed by Omni infra provider (request-id: X)") rather than
 	// deriving it from the VM name. The cassette for this test was
 	// recorded before that change and no longer matches the call sequence.
-	// Skip under replay until the cassette is re-recorded against a live
-	// TrueNAS host (TRUENAS_TEST_HOST unset = replay mode).
-	if os.Getenv("TRUENAS_TEST_HOST") == "" {
-		t.Skip("cassette needs re-recording post-v0.15.3 description-based cleanup; run against live TrueNAS with RECORD_CASSETTES=1 to regenerate")
+	// That frozen recording cannot be refreshed, so only TrueNAS 27
+	// recordings replay (TRUENAS_TEST_HOST unset = replay mode).
+	if os.Getenv("TRUENAS_TEST_HOST") == "" && !testutil.InReplay27(t) {
+		t.Skip("frozen cassette predates the v0.15.3 description-based cleanup")
 	}
 
 	c := testClient(t)

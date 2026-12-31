@@ -1,6 +1,6 @@
 # Omni TrueNAS Provider — Docker Compose
 #
-# Requires TrueNAS SCALE 25.10+ (Goldeye). Connects via JSON-RPC 2.0 over
+# Requires TrueNAS 25.04 or later. Connects via JSON-RPC 2.0 over
 # WebSocket. TRUENAS_HOST and TRUENAS_API_KEY are required.
 
 services:
@@ -17,11 +17,15 @@ services:
       OMNI_INSECURE_SKIP_VERIFY: "${OMNI_INSECURE_SKIP_VERIFY:-false}"
 
       # --- Required: TrueNAS WebSocket ---
-      # Create an API key for a dedicated non-root user with scoped roles.
-      # See docs/truenas-setup.md#5-api-key for the recommended role set.
+      # Create an API key for a dedicated non-root TrueNAS user in the
+      # builtin_administrators group. See docs/truenas-setup.md#3-api-key.
       # Do NOT use the root user's API key.
       TRUENAS_HOST: "${TRUENAS_HOST}"
       TRUENAS_API_KEY: "${TRUENAS_API_KEY}"
+      # TrueNAS account that owns the API key. Optional now, required on TrueNAS 28.
+      TRUENAS_API_USERNAME: "${TRUENAS_API_USERNAME:-}"
+      # Login mechanism: auto (default), plain or scram. scram needs TrueNAS 27 or later and a username.
+      TRUENAS_AUTH_MECHANISM: "${TRUENAS_AUTH_MECHANISM:-auto}"
       # Set to "true" for self-signed certs (recommended when TRUENAS_HOST=localhost)
       TRUENAS_INSECURE_SKIP_VERIFY: "${TRUENAS_INSECURE_SKIP_VERIFY:-false}"
 

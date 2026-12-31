@@ -28,7 +28,9 @@ import (
 //  3. Record a cassette under `testdata/cassettes/TestContract_<Method>.json`
 //     if the response shape is meaningful to the provider.
 var knownTrueNASMethods = map[string]struct{}{
+	"auth.login_ex":                {},
 	"auth.login_with_api_key":      {},
+	"auth.mechanism_choices":       {},
 	"disk.query":                   {},
 	"filesystem.listdir":           {},
 	"filesystem.put":               {},

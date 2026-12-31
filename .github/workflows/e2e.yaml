@@ -7,8 +7,8 @@ name: E2E Tests
 # cover the API surface without hardware.
 #
 # Requires repository secrets (only if you choose to wire a self-hosted
-# runner later): TRUENAS_TEST_HOST, TRUENAS_TEST_API_KEY, TRUENAS_TEST_POOL,
-# TRUENAS_TEST_NETWORK_INTERFACE.
+# runner later): TRUENAS_TEST_HOST, TRUENAS_TEST_API_KEY,
+# TRUENAS_TEST_API_USERNAME, TRUENAS_TEST_POOL, TRUENAS_TEST_NETWORK_INTERFACE.
 
 on:
   workflow_dispatch:
@@ -31,6 +31,7 @@ jobs:
         env:
           TRUENAS_TEST_HOST: ${{ secrets.TRUENAS_TEST_HOST }}
           TRUENAS_TEST_API_KEY: ${{ secrets.TRUENAS_TEST_API_KEY }}
+          TRUENAS_TEST_API_USERNAME: ${{ secrets.TRUENAS_TEST_API_USERNAME }}
           TRUENAS_TEST_POOL: ${{ secrets.TRUENAS_TEST_POOL }}
           TRUENAS_TEST_NETWORK_INTERFACE: ${{ secrets.TRUENAS_TEST_NETWORK_INTERFACE }}
         run: |

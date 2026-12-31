@@ -4,11 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/controller"
+	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
@@ -75,6 +80,43 @@ func TestRecordProvisionError_Categories(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cat := categorizeError(tc.err)
 			assert.Equal(t, tc.wantCat, cat)
+		})
+	}
+}
+
+func TestRecordProvisionError_RefusedLoginIsAuth(t *testing.T) {
+	t.Parallel()
+
+	for name, refusal := range map[string]string{
+		"key refused":      `"result":false`,
+		"method not found": `"error":{"error":201,"reason":"no such method"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+				if err != nil {
+					return
+				}
+				defer func() { _ = conn.Close() }()
+
+				for _, reply := range []string{`{"msg":"connected"}`, `{"msg":"result","id":"auth",` + refusal + `}`} {
+					if _, _, err := conn.ReadMessage(); err != nil {
+						return
+					}
+					_ = conn.WriteMessage(websocket.TextMessage, []byte(reply))
+				}
+			}))
+			defer server.Close()
+
+			_, err := client.New(client.Config{
+				Host: strings.TrimPrefix(server.URL, "http://"), APIKey: "1-testkey", InsecureSkipVerify: true,
+			})
+			require.Error(t, err)
+
+			err = fmt.Errorf("failed to check pool %q: %w", "tank", fmt.Errorf("reconnect failed: %w", err))
+			assert.Equal(t, "auth", categorizeError(err))
 		})
 	}
 }

@@ -28,7 +28,7 @@ TrueNAS killed built-in Kubernetes in 25.04. So which path back do you take — 
 
 Chapters:
 00:00 — The two paths
-01:00 — What "k3s on TrueNAS" actually means in 2026
+01:00 What "k3s on TrueNAS" actually means today
 02:00 — Setup time comparison
 03:30 — Day-2 operations (where the gap is real)
 05:00 — Multi-node and upgrades
@@ -57,7 +57,7 @@ Links:
 > [Title card: "Talos + Omni vs k3s on TrueNAS"]
 > I'm Zac, I maintain the open-source Omni provider that makes the Talos path work. Don't worry — I'll call out where k3s is genuinely better. There are real ones.
 
-**[1:00–2:00 — What k3s on TrueNAS means in 2026, face-cam with on-screen table]**
+**[1:00–2:00: What k3s on TrueNAS means today, face-cam with on-screen table]**
 
 > [SCREEN: 3-row table from the written post]
 > Quick clarifier. When someone says "k3s on TrueNAS" today, they could mean three things.
@@ -122,7 +122,7 @@ Links:
 
 **[10:00–10:30 — What I run, face-cam]**
 
-> What I actually run? Talos plus Omni on a single TrueNAS SCALE 25.10 box. I kept the k3s VM cluster alive for six months specifically to write this comparison. It's off now. Not because k3s did anything wrong — it's a fine piece of software — but because every upgrade reminded me that I'd just rebuilt, by hand, the things Omni already does.
+> What I actually run? Talos plus Omni on a single TrueNAS 27 box. I kept the k3s VM cluster alive for six months specifically to write this comparison. It's off now. Not because k3s did anything wrong (it's a fine piece of software), but because every upgrade reminded me that I'd just rebuilt, by hand, the things Omni already does.
 
 **[10:30–11:00 — CTA, face-cam]**
 

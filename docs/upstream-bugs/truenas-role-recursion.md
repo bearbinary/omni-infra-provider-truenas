@@ -3,6 +3,7 @@
 **Ticket**: [JHNF-729](https://ixsystems.atlassian.net/browse/JHNF-729)
 **Status**: Filed — awaiting upstream triage
 **Filed**: 2026-04-14
+**Update (2026-12-30)**: TrueNAS 27 [deprecates custom role sets](https://github.com/truenas/middleware/pull/20128), and TrueNAS 28 removes them. The fix requested here is therefore moot for new privileges on 27, and for all systems on 28. A system upgraded to 27 with an existing custom privilege can still hit this bug. The report below is kept as filed, for TrueNAS 25.x.
 **Filing path**: [TrueNAS Jira](https://ixsystems.atlassian.net/) or [TrueNAS Community Forum — Software Development](https://forums.truenas.com/c/developer/27)
 
 **Severity**: High — bricks authentication for any user in the affected privilege; recovery requires editing the privilege via `midclt` from another admin account (the affected user's own UI may also stall because the privilege page tries to re-evaluate the bad privilege).

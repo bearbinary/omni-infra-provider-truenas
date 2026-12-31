@@ -170,12 +170,16 @@ func buildAutoscalerCapacityGate(logger *zap.Logger) (*CapacityGateBundle, error
 		return &CapacityGateBundle{}, nil
 	}
 
-	tnClient, err := truenasclient.New(truenasclient.Config{
-		Host:               truenasHost,
-		APIKey:             consumeSecretEnv("TRUENAS_API_KEY"),
-		InsecureSkipVerify: envBool("TRUENAS_INSECURE_SKIP_VERIFY", false),
-		MaxConcurrentCalls: envInt("TRUENAS_MAX_CONCURRENT_CALLS", 4),
-	})
+	tnConfig, err := truenasConfig(logger, truenasHost, 4)
+	if err != nil {
+		return nil, fmt.Errorf("autoscaler: %w", err)
+	}
+
+	tnClient, err := truenasclient.New(tnConfig)
+	if truenasclient.IsLoginError(err) {
+		return nil, fmt.Errorf("autoscaler: %w", err)
+	}
+
 	if err != nil {
 		return nil, fmt.Errorf("autoscaler: build TrueNAS client: %w", err)
 	}

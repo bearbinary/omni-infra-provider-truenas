@@ -7,9 +7,9 @@ cover_image: ""
 series: "Self-hosted Kubernetes on TrueNAS"
 ---
 
-**TL;DR — Running Kubernetes on Proxmox is the well-trodden path. Running it directly on TrueNAS SCALE (via the [provider I maintain](https://github.com/bearbinary/omni-infra-provider-truenas)) is the path that didn't exist until recently. Both are valid. They optimize for different things. This post tells you which one is right for your homelab.**
+**TL;DR: Running Kubernetes on Proxmox is the well-trodden path. Running it directly on TrueNAS (via the [provider I maintain](https://github.com/bearbinary/omni-infra-provider-truenas)) is the path that didn't exist until recently. Both are valid. They optimize for different things. This post tells you which one is right for your homelab.**
 
-I'm Zac Clifton. I run Talos + Omni on a single TrueNAS SCALE 25.10 box. Before that I ran it on Proxmox with TrueNAS as a storage-only neighbor. I have opinions about both. Here they are, named honestly.
+I'm Zac Clifton. I run Talos + Omni on a single TrueNAS 27 box. Before that I ran it on Proxmox with TrueNAS as a storage-only neighbor. I have opinions about both. Here they are, named honestly.
 
 ---
 
@@ -29,7 +29,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    NAS[TrueNAS SCALE box] --> VMs[Talos VMs]
+    NAS[TrueNAS box] --> VMs[Talos VMs]
     VMs --> K8s[Kubernetes cluster]
     NAS -.ZFS-backed PVCs.-> K8s
     K8s --> Apps[Apps]

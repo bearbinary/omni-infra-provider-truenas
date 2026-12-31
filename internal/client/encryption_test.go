@@ -27,7 +27,7 @@ func TestCreateEncryptedZvol_Success(t *testing.T) {
 
 	// Verify encryption params were sent
 	assert.Contains(t, string(receivedParams), `"encryption":true`)
-	assert.Contains(t, string(receivedParams), `"AES-256-GCM"`)
+	assert.NotContains(t, string(receivedParams), `"algorithm"`)
 	assert.Contains(t, string(receivedParams), `"my-secret-passphrase"`)
 }
 

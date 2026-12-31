@@ -4,12 +4,43 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- **The provider starts on TrueNAS 27 when `DEFAULT_NETWORK_INTERFACE` is
+  set.** v0.16.2 and earlier exit there with
+  `cannot verify network interface "<name>": vm.device.nic_attach_choices failed: failed to unmarshal result`.
+  TrueNAS 27 groups the names by type
+  (`{"BRIDGE": ["br100"], "MACVLAN": ["vlan100"]}`), and 25.x returns a
+  flat map of names. The client now accepts both shapes.
+  `scripts/verify-api-key-roles` had the same bug and silently fell back
+  to `br0`. It now reads both shapes, and its device update probe no
+  longer hardcodes `br0`.
+- **Encrypted disks can be created on TrueNAS 27.** `pool.dataset.create`
+  rejected the request with
+  `[EINVAL] data.VOLUME.encryption_options.algorithm: Extra inputs are not permitted`.
+  The provider no longer sends the algorithm, so the TrueNAS default
+  (AES-256-GCM) applies.
+- **SCRAM login accepts the nonce that TrueNAS 27 sends.** TrueNAS joins
+  the raw nonce bytes and encodes the result again, so the server nonce
+  does not start with the text that the provider sent. The nonce check
+  now compares decoded bytes.
+- **The provider waits when TrueNAS rate-limits logins.** TrueNAS allows
+  20 unauthenticated calls per method and source address in 60 seconds,
+  and a SCRAM login makes two `auth.login_ex` calls. Past the limit it
+  answers `[EBUSY] Rate Limit Exceeded`. On the first connection the
+  provider now makes up to 7 attempts, with waits of 1, 2, 4, 8, 16, and
+  30 seconds, and logs a warning for each wait. The reconnect loop retries
+  the error like a connection failure. If the limit persists, the error
+  starts with `TrueNAS is rate-limiting logins` and is not reported as a
+  refused login. In `auto`, a rate-limited `auth.mechanism_choices` call
+  no longer leads to a plain login that sends the API key.
+
 ### Reliability
 - **WebSocket `Close()` no longer races with in-flight `Call`/`UploadFile`.** Reported and fixed by Emil Larsson ([@emil-jacero](https://github.com/emil-jacero)) in a downstream fork ([`emil-jacero/omni-infra-provider-truenas@b7d9475`](https://github.com/emil-jacero/omni-infra-provider-truenas/commit/b7d9475e40250627e21abc56a2fa866520ca745a)); cherry-picked with author attribution preserved. `Close` flipped `t.closed = true` only *after* `wg.Wait()` returned, so a concurrent `Call` or `UploadFile` could `wg.Add(1)` at the exact moment `Wait`'s counter hit zero — the interleaving `sync.WaitGroup` forbids, panicking the provider with `sync: WaitGroup is reused before previous Wait has returned` in a loop shortly after reconnects. Fix flips `closed` under `connMu`'s write lock *before* `Wait`, and gates `wg.Add(1)` in `Call`/`UploadFile` on the same flag under the read lock so an in-flight `Add` is guaranteed to land before `Close`'s `Wait` can start. `Close` is idempotent now (repeated/concurrent calls no-op after the first). Ships with `TestWS_CloseDoesNotRaceWithConcurrentCalls`.
 - **`Close()` no longer waits behind a full reconnect backoff cycle.** `reconnect()` holds `connMu`'s write lock for its whole run, including the circuit-breaker cooldown (up to 30s) and exponential-backoff sleeps (~37s worst case) — a concurrent `Close` blocked on the lock for the combined budget. `Close` now closes a `closeCh` signal channel *before* taking `connMu`, and every reconnect sleep goes through `sleepInterruptible` (select on `closeCh` vs timer), so an in-progress reconnect aborts with `ErrTransportClosed` and releases the lock with at most one in-flight dial of residual hold. Pinned by `TestWS_CloseDuringReconnectDoesNotBlockPastGrace` (5s grace budget).
 - **Concurrent call failures no longer queue redundant reconnects.** N calls failing on the same dead connection each triggered a full `reconnect()`; every one after the first slept the ~30s circuit-breaker cooldown while holding `connMu`'s write lock, freezing the whole transport for N×cooldown (surfaced as `TestWS_ConcurrentCallRaceStress` hitting its 180s deadlock guard in the new CI race-stress job). Callers now snapshot a connection generation counter (`connGen`, bumped on each successful reconnect) before calling; `reconnect()` returns immediately when the snapshot is stale — the connection was already replaced, so the caller just retries against it. Pinned by `TestWS_ReconnectSkipsWhenGenerationAdvanced`.
 - **Conn-drop errors are now consistently retryable.** When the connection dropped mid-call, `readLoop`'s fan-out delivered a synthetic response with an error payload that decoded as `*APIError` — which `Call` treats as non-retryable — while a waiter that happened to wake on the `readerDone` channel instead (both become ready within microseconds; Go's `select` picks randomly) got a plain connection error and transparently reconnected + retried. Same event, coin-flip semantics: whether a dropped call surfaced an error to the provisioner or recovered invisibly depended on goroutine scheduling. Synthetic fan-out responses are now tagged (`connLost`, an unexported field JSON decoding can never set) and both wake-up paths return the same retryable connection error, so every in-flight call gets the reconnect+retry path. Surfaced by `TestWS_ReaderFailsAllPendingOnConnDrop` flaking 12/20 on a loaded CI runner; the test now pins transparent recovery (all calls succeed via retry against the fresh connection).
 - **Reconnect sleeps now respect the caller's context deadline.** The circuit-breaker cooldown (up to 30s) and exponential-backoff sleeps inside `reconnect()` run while holding `connMu`'s write lock and were interruptible only by `Close`. A caller with a short ctx deadline would sleep the full cooldown anyway — and because a pending writer blocks new read-lock acquisitions, every other `Call` on the transport queued behind it for up to 30s per failed caller. With conn-drop errors now consistently retryable (previous bullet), this path went from rare to routine: repeated connection drops chained 30s freezes and pushed `TestWS_ConcurrentCallRaceStress` past its 180s deadlock guard. `sleepInterruptible` now also selects on the caller's `ctx.Done()`, so a reconnecting caller never holds the write lock past its own deadline; the next caller with budget picks up the reconnect.
+- **`scripts/verify-api-key-roles` no longer reports a denied key as fully privileged.** TrueNAS puts the denial text in the `data` field of the error, which the script did not read. An under-privileged key could therefore print "all present". The script now marks those rows `DENIED` and prints the success line only when every row passes. It also treats a `false` answer from the old login as a failure.
 
 ### Observability
 - **`TrueNASWSGoroutinePanicCrashLoop` alert actually fires now.** The crash-loop companion alert matched `process_start_time_seconds{job="truenas-provider"}` — a series that never exists in this deployment: metrics flow OTLP → collector → Prometheus scrape of the collector (`job="otel-collector"`), and the Prometheus-Go-client start-time series for the provider process is never exported through that pipeline. Double no-op (wrong metric *and* wrong label); promtool tests passed because the fixture repeated the same wrong series. Fix: the provider now exports an OTLP-pushed observable gauge `truenas.provider.start_time_seconds` (Unix start timestamp, re-observed fresh on every restart) and the alert keys on `changes(truenas_provider_start_time_seconds[5m]) >= 2` with no job matcher. Promtool tests cover both the crash-loop firing case (3 restarts in 4m) and the single-restart must-not-fire case (ordinary deploys).
@@ -43,6 +74,34 @@ All notable changes to this project are documented here.
   checklist no longer asks operators to enable iSCSI / SSH services.
 
 ### Added
+- **TrueNAS 27 support.** TrueNAS 27 is now the primary version, and
+  25.04 and later stay supported. TrueNAS 26 was renamed 27, and 27.0.0
+  was released on 2026-12-08. On a live TrueNAS 27.0.1, 30 of the 32
+  client integration tests passed with the login that uses no username.
+  The other two found the network interface and encrypted disk bugs
+  listed under Fixed. After the fixes, all 32 client integration tests
+  pass against TrueNAS 27.0.1 with the SCRAM login.
+  SCRAM login also works on 27.0.1, bound to the
+  server certificate, with `TRUENAS_INSECURE_SKIP_VERIFY=true`. The
+  unbound SCRAM fallback and login with certificate verification on have
+  not been tested live, and nothing has run against TrueNAS 28. See
+  `docs/upgrading.md` for what to set.
+- **`TRUENAS_API_USERNAME`** (optional) names the TrueNAS account that
+  owns `TRUENAS_API_KEY`. With it set, the provider and the autoscaler
+  log in through `auth.login_ex`. Without it, they use
+  `auth.login_with_api_key` and log a warning at startup. TrueNAS 27
+  deprecates that method and TrueNAS 28 removes it. On a server that no
+  longer has the method, login fails with an error that tells you to set
+  the variable.
+- **`TRUENAS_AUTH_MECHANISM`** selects `auto` (default), `plain`, or
+  `scram`. The provider refuses to start on any other value. `auto` uses
+  SCRAM when the server offers it and plain login otherwise, including
+  when the server cannot say what it offers. A rate-limited query is the
+  exception: the provider waits and asks again. After SCRAM has succeeded
+  once, `auto` stays on SCRAM until the process exits. `scram` never
+  falls back to plain login. SCRAM needs TrueNAS 27 or later and
+  `TRUENAS_API_USERNAME`. With `scram` and no username, the provider
+  refuses to start and does not connect to TrueNAS.
 - **Node rotation (DARK LAUNCH — NOT RELEASED)** — new `node-rotation`
   subcommand that watches MachineClass spec changes and rotates members
   of the matching MachineSets one at a time so they boot against the new
@@ -94,6 +153,40 @@ All notable changes to this project are documented here.
   not detect for five minutes.
 
 ### Changed
+- **Login failures name their cause.** Wrong credentials, an expired key,
+  a key without API access, a 2FA requirement, a redirect to the active
+  node, and an unknown response type each get their own error with the
+  next step. The provider does not support 2FA logins.
+- **A refused login is no longer reported as an unreachable TrueNAS.** On
+  first boot the provider exits with only the login error, which starts
+  with `TrueNAS rejected the login (...)` or
+  `TrueNAS login failed (...)`. The startup check and the health check no
+  longer wrap that error as `TrueNAS API unreachable`. The reconnect loop
+  stops at a refused login instead of retrying it, but later API calls
+  try to log in again. When SCRAM is required, a network drop or timeout
+  during the query for login mechanisms counts as a connection failure,
+  and the reconnect loop retries it. A server answer that the provider
+  cannot use still fails the login. The autoscaler reports a refused login as
+  `autoscaler: TrueNAS rejected the login (...)`. During provisioning, a
+  refused login counts in the auth error category, not as a connection
+  failure.
+- **`PROVIDER_DESCRIPTION` now defaults to
+  `TrueNAS infrastructure provider`** instead of
+  `TrueNAS SCALE infrastructure provider`. Installs that do not set the
+  variable show the new text in Omni after the upgrade.
+- **The TrueNAS client logs login warnings through the provider's zap
+  logger**, including warnings from reconnects.
+- **`scripts/verify-api-key-roles` reads `TRUENAS_API_USERNAME`.**
+  With it set, the script sends the key through `auth.login_ex`. Without
+  it, the script uses the old login. The script never uses SCRAM and
+  ignores `TRUENAS_AUTH_MECHANISM`. Its role advice now separates
+  TrueNAS 27 from 25.x.
+- **Custom scoped privileges are documented for TrueNAS 25.x only.**
+  TrueNAS 27 blocks new custom role sets and raises an alert on existing
+  ones, and TrueNAS 28 removes them
+  ([truenas/middleware#20128](https://github.com/truenas/middleware/pull/20128)).
+  The documented setup is a dedicated non-root user in
+  `builtin_administrators`.
 - **Telemetry actually exports for `autoscaler` and `node-rotation`
   subcommands.** Both subcommands now call `telemetry.Init` at
   startup and wire the `otelzap` log-trace bridge, matching the
@@ -106,6 +199,21 @@ All notable changes to this project are documented here.
   leak on shared SaaS Omni instances.
 
 ### Security
+- **SCRAM-SHA-512 login keeps the API key off the wire during login.**
+  The new `internal/scram` package implements it. The provider tries to
+  bind the login to the server's TLS certificate
+  (`tls-server-end-point`). If it cannot, it logs a warning and continues
+  unbound. The exception is a server that refuses the binding while
+  `TRUENAS_INSECURE_SKIP_VERIFY=true`: that login fails, because the
+  refusal could come from a machine in the middle. The provider rejects
+  server-requested iteration counts outside 50,000 to 1,000,000. SCRAM
+  covers the WebSocket login only. ISO upload still sends the key as a
+  Bearer header.
+- **Server text in login and connection errors goes through the secret
+  redactor.** A hostile server could previously echo the API key into an
+  error in four places. ISO upload errors and the output of
+  `scripts/verify-api-key-roles` now go through the redactor too, because
+  a server that echoes the request could put the key there.
 - **CP role-mismatch refusal.** A MachineSet carrying
   `LabelControlPlaneRole` whose MachineClass declares
   `node-rotation.omni/role: worker` is now refused at discovery time
@@ -159,6 +267,15 @@ All notable changes to this project are documented here.
   no exported surface change.
 
 ### Testing
+- **Cassettes come in two sets.** The 25.x recordings are frozen, and
+  TrueNAS 27 recordings go in a `27/` subdirectory. `make test-record`
+  writes only to `27/` and fails without `TRUENAS_TEST_API_USERNAME`. A
+  test that fails or skips while recording saves nothing. The freshness
+  check covers only the 27 set, which fixes the `TestCassettesNotStale`
+  failure on `main`. No 27 recordings exist yet.
+- **The E2E workflow passes `TRUENAS_TEST_API_USERNAME`** from a
+  repository secret of the same name. The maintainer still has to create
+  that secret.
 - New golden-hash test pins
   `ComputeGeneration` byte-for-byte against three canonical inputs;
   encoder regressions now fail loudly instead of silently rehashing

@@ -29,7 +29,7 @@ Long-time listener. Pitching a story for a future episode.
 
 When TrueNAS dropped built-in Kubernetes in SCALE 25.04, a lot of self-hosted clusters quietly died. Mine was one of them. So I built an open-source Omni infrastructure provider for TrueNAS — it turns a TrueNAS box into a fleet of Talos Linux VMs that Sidero Omni manages as a real multi-node Kubernetes cluster.
 
-Project is MIT, on the TrueNAS apps community catalog, currently v0.16.1 with regular releases. About 5,000 lines of Go. Solo-maintained.
+Project is MIT, on the TrueNAS apps community catalog, currently v0.16.2 with regular releases. About 5,000 lines of Go. Solo-maintained.
 
 Things I'd love to talk about if it's a fit:
 - Why the TrueNAS apps shift to Docker left a gap and why nobody else filled it
@@ -96,7 +96,7 @@ Other things I could talk about that fit Changelog's range:
 - Cassette-based integration tests so CI doesn't need hardware (~42 cassettes for the TrueNAS API)
 - The economics of solo-maintained infra OSS vs corporate-backed projects
 
-Project: github.com/bearbinary/omni-infra-provider-truenas — MIT, ~5,000 LoC Go, currently v0.16.1.
+Project: github.com/bearbinary/omni-infra-provider-truenas. MIT, ~5,000 LoC Go, currently v0.16.2.
 Writing: dev.to/cliftonz
 YouTube: [channel link]
 

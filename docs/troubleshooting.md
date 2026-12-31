@@ -6,13 +6,79 @@ Common issues and their solutions when running the Omni TrueNAS provider.
 
 ### "TrueNAS API unreachable"
 
-The provider cannot connect to TrueNAS on startup.
+The connection to TrueNAS failed. If the first connection at startup fails, the message contains `failed to connect via websocket` instead. When `failed to connect to <host>` follows, the provider could not open the connection. Otherwise, the connection dropped during the handshake or login.
 
 - Verify `TRUENAS_HOST` is reachable from the provider container: `curl -k https://<host>/websocket`
-- Confirm `TRUENAS_API_KEY` is valid — generate one for a dedicated non-root user with scoped roles; see [TrueNAS Setup > API Key](truenas-setup.md#5-api-key) for the setup and minimum role list
 - If using a self-signed cert, ensure `TRUENAS_INSECURE_SKIP_VERIFY=true`
 - When running the container on the TrueNAS host itself, set `TRUENAS_HOST=localhost` and `TRUENAS_INSECURE_SKIP_VERIFY=true`
 - Check that TrueNAS middleware is running: `midclt call core.ping` on the TrueNAS host
+
+### "TrueNAS rejected the login" or "TrueNAS login failed"
+
+The provider reached TrueNAS but could not log in. The text in parentheses names the cause. Most messages also say what to check or change. To create a key for a dedicated non-root user in `builtin_administrators`, see [TrueNAS Setup > API Key](truenas-setup.md#3-api-key).
+
+`TrueNAS rejected the login (<TYPE>): ...` means that the server refused the login:
+
+| Type | Cause |
+|---|---|
+| `AUTH_ERR` | The account is unknown or the key is wrong. Check `TRUENAS_API_USERNAME` and `TRUENAS_API_KEY`. |
+| `EXPIRED` | The API key has expired. |
+| `DENIED` | The credential lacks API access. |
+| `OTP_REQUIRED` | The account requires 2FA. The provider does not support 2FA logins. |
+| `REDIRECT` | This node does not accept logins. Point `TRUENAS_HOST` at the active node. |
+| `method not found` | This TrueNAS version no longer supports login without a username. Set `TRUENAS_API_USERNAME`. |
+| `key refused` | TrueNAS did not accept the key in a login without a username. Check `TRUENAS_API_KEY`. |
+| `error <N>` | TrueNAS answered with an error. The message includes the error code and the reason. |
+| `undecodable response` | The provider cannot read the answer. Check that `TRUENAS_HOST` points at a supported TrueNAS version. |
+| `unrecognized`, or a type not listed here | The provider does not know the response type. Check the account and API key settings on TrueNAS. |
+
+`TrueNAS login failed (<cause>): ...` means that the provider stopped the login:
+
+| Cause | Meaning |
+|---|---|
+| `SCRAM not offered` | `TRUENAS_AUTH_MECHANISM=scram` needs TrueNAS 27 or later. |
+| `SCRAM no longer offered` | An earlier login used SCRAM, so the provider does not go back to sending the key. Check that `TRUENAS_HOST` is the intended server. |
+| `mechanism query failed` | The provider requires SCRAM, but the server did not give a usable answer when asked for its login mechanisms. The provider did not send the key. A dropped connection or a timeout does not cause this error, because the provider treats it as a connection failure. Check that `TRUENAS_HOST` is the intended server. |
+| `malformed API key` | `TRUENAS_API_KEY` does not have the format of a TrueNAS API key. |
+| `AUTH_ERR` | The server refused a login bound to its certificate while `TRUENAS_INSECURE_SKIP_VERIFY=true`. Either the account or key is wrong, or the server refused the binding. |
+| `unusable SCRAM challenge` | The provider cannot answer the server's SCRAM challenge. Check that this TrueNAS version is supported. |
+| `server not verified` | The server did not prove that it knows the API key. Check that `TRUENAS_HOST` is the intended server. |
+
+`TRUENAS_AUTH_MECHANISM=scram` without `TRUENAS_API_USERNAME` is not a login failure. It is a configuration error, and the provider refuses to start before it connects.
+
+For how the provider chooses a login, see [Architecture > Login](architecture.md#login).
+
+### "TrueNAS is rate-limiting logins"
+
+TrueNAS received too many logins from the provider's address. It allows 20 unauthenticated calls per method and source address in 60 seconds, and then answers `[EBUSY] Rate Limit Exceeded`. A SCRAM login makes two `auth.login_ex` calls, so about 10 SCRAM logins in a minute reach the limit.
+
+While the provider waits, it logs this warning with the length of the wait:
+
+```text
+TrueNAS is rate-limiting logins, waiting before the next attempt
+```
+
+You do not need to act on an occasional warning. On the first connection, the provider makes up to 7 attempts with waits of 1, 2, 4, 8, 16, and 30 seconds. After a dropped connection, it retries the login like a connection failure.
+
+If the limit persists, the provider reports this error:
+
+```text
+TrueNAS is rate-limiting logins: too many logins from this address, wait a minute before trying again and check for other clients that log in repeatedly
+```
+
+- Look for other clients at the same address that log in repeatedly, such as scripts, monitoring, or a second provider that keeps restarting
+- Stop those clients, wait a minute, and then start the provider again
+- Do not replace the API key because of this error. TrueNAS did not refuse the key
+
+### "cannot verify network interface" on TrueNAS 27
+
+The provider exits at startup with this error:
+
+```text
+startup check failed ... cannot verify network interface "<name>": vm.device.nic_attach_choices failed: failed to unmarshal result: json: cannot unmarshal array into Go value of type string
+```
+
+Provider v0.16.2 and earlier cannot read the list of network interfaces that TrueNAS 27 returns. The interface itself can be correct. To fix the error, upgrade the provider to a release later than v0.16.2. See [Upgrading](upgrading.md#upgrade-the-provider-before-you-upgrade-truenas-to-27).
 
 ### "pool not found on TrueNAS"
 
@@ -357,7 +423,7 @@ With `LOG_LEVEL=debug`, every JSON-RPC request and response is logged. This is u
 
 | Mistake | Fix |
 |---|---|
-| Using TrueNAS SCALE < 25.10 | Upgrade to 25.10+ (Goldeye) — v0.13.2+ requires the JSON-RPC 2.0 WebSocket API |
+| Using TrueNAS older than 25.04 | Upgrade to 25.04 or later. The provider requires the JSON-RPC 2.0 WebSocket API |
 | Omitting `TRUENAS_HOST` / `TRUENAS_API_KEY` when running on TrueNAS | Set `TRUENAS_HOST=localhost`, create an API key, and set `TRUENAS_INSECURE_SKIP_VERIFY=true` |
 | Missing `network_mode: host` in Docker | Add `network_mode: host` — required for the provider to reach `localhost:443` |
 | Pool name mismatch | Pool names are case-sensitive — check with `pool.query` |

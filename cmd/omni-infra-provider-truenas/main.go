@@ -1,6 +1,6 @@
 // Package main is the entry point for the TrueNAS Omni infrastructure provider.
 //
-// This provider requires TrueNAS SCALE 25.04+ (JSON-RPC 2.0 API).
+// This provider requires TrueNAS 25.04 or later (JSON-RPC 2.0 API).
 // The legacy REST v2.0 API is NOT supported.
 package main
 
@@ -8,6 +8,7 @@ import (
 	"context"
 	_ "embed" // Required for //go:embed directives (schema.json, icon.svg)
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -49,6 +50,8 @@ var version = "dev"
 // Exposed as a const so the safety-critical-defaults test can pin its value
 // without duplicating the literal.
 const defaultOTELProtocol = "grpc"
+
+const defaultProviderDescription = "TrueNAS infrastructure provider"
 
 //go:embed data/schema.json
 var schema string
@@ -109,6 +112,36 @@ func consumeSecretEnv(name string) string {
 	_ = os.Unsetenv(name)
 
 	return v
+}
+
+func truenasConfig(logger *zap.Logger, host string, defaultMaxConcurrentCalls int) (truenasclient.Config, error) {
+	mechanism := truenasclient.LoginMechanism(envString("TRUENAS_AUTH_MECHANISM", string(truenasclient.LoginAuto)))
+
+	switch mechanism {
+	case truenasclient.LoginAuto, truenasclient.LoginPlain, truenasclient.LoginSCRAM:
+	default:
+		return truenasclient.Config{}, fmt.Errorf("TRUENAS_AUTH_MECHANISM is %q; accepted values are auto, plain, scram", mechanism)
+	}
+
+	username := os.Getenv("TRUENAS_API_USERNAME")
+	if username == "" && mechanism == truenasclient.LoginSCRAM {
+		return truenasclient.Config{}, errors.New(`TRUENAS_AUTH_MECHANISM is "scram"; it needs TRUENAS_API_USERNAME, the account that owns TRUENAS_API_KEY`)
+	}
+
+	if username == "" {
+		logger.Warn("TRUENAS_API_USERNAME is not set; set it to the TrueNAS account that owns TRUENAS_API_KEY, " +
+			"because TrueNAS 28 removes the login that works without it")
+	}
+
+	return truenasclient.Config{
+		Host:               host,
+		Username:           username,
+		APIKey:             consumeSecretEnv("TRUENAS_API_KEY"),
+		LoginMechanism:     mechanism,
+		Logger:             logger,
+		InsecureSkipVerify: envBool("TRUENAS_INSECURE_SKIP_VERIFY", false),
+		MaxConcurrentCalls: envInt("TRUENAS_MAX_CONCURRENT_CALLS", defaultMaxConcurrentCalls),
+	}, nil
 }
 
 // isLocalOmniEndpoint returns true if endpoint points at localhost. Used to
@@ -265,12 +298,16 @@ func run() error {
 	// only supported transport.
 	truenasHost := os.Getenv("TRUENAS_HOST")
 
-	tnClient, err := truenasclient.New(truenasclient.Config{
-		Host:               truenasHost,
-		APIKey:             consumeSecretEnv("TRUENAS_API_KEY"),
-		InsecureSkipVerify: envBool("TRUENAS_INSECURE_SKIP_VERIFY", false),
-		MaxConcurrentCalls: envInt("TRUENAS_MAX_CONCURRENT_CALLS", 8),
-	})
+	tnConfig, err := truenasConfig(logger, truenasHost, 8)
+	if err != nil {
+		return err
+	}
+
+	tnClient, err := truenasclient.New(tnConfig)
+	if truenasclient.IsLoginError(err) {
+		return err
+	}
+
 	if err != nil {
 		return fmt.Errorf("failed to create TrueNAS client: %w", err)
 	}
@@ -301,7 +338,7 @@ func run() error {
 	//goland:noinspection ALL — false positive: Go compiler infers generic type params correctly
 	ip, err := infra.NewProvider(meta.ProviderID, prov, infra.ProviderConfig{
 		Name:        envString("PROVIDER_NAME", "TrueNAS"),
-		Description: envString("PROVIDER_DESCRIPTION", "TrueNAS SCALE infrastructure provider"),
+		Description: envString("PROVIDER_DESCRIPTION", defaultProviderDescription),
 		Icon:        base64.RawStdEncoding.EncodeToString(icon),
 		Schema:      schema,
 	})
@@ -526,9 +563,22 @@ func envDuration(key string, defaultVal time.Duration) time.Duration {
 	return d
 }
 
+type loginFailure struct{ cause error }
+
+func (f loginFailure) Error() string { return truenasclient.UserFriendlyError(f.cause) }
+func (f loginFailure) Unwrap() error { return f.cause }
+
+func pingError(err error) error {
+	if truenasclient.IsLoginError(err) {
+		return loginFailure{cause: err}
+	}
+
+	return fmt.Errorf("TrueNAS API unreachable: %w", err)
+}
+
 func runStartupChecks(ctx context.Context, logger *zap.Logger, tnClient *truenasclient.Client, pool, networkInterface string) error {
 	if err := tnClient.Ping(ctx); err != nil {
-		return fmt.Errorf("startup check failed — TrueNAS API unreachable: %w", err)
+		return fmt.Errorf("startup check failed: %w", pingError(err))
 	}
 
 	// Verify TrueNAS version is 25.04+ (JSON-RPC 2.0 required)
@@ -539,7 +589,7 @@ func runStartupChecks(ctx context.Context, logger *zap.Logger, tnClient *truenas
 		logger.Info("TrueNAS version", zap.String("version", ver))
 
 		if !isSupportedTrueNASVersion(ver) {
-			return fmt.Errorf("startup check failed — TrueNAS SCALE 25.04+ (Fangtooth) required, found %q. "+
+			return fmt.Errorf("startup check failed: TrueNAS 25.04 or later is required, found %q. "+
 				"This provider uses JSON-RPC 2.0 which is not available on older versions", ver)
 		}
 	}
@@ -580,7 +630,7 @@ func runStartupChecks(ctx context.Context, logger *zap.Logger, tnClient *truenas
 func newHealthCheck(tnClient *truenasclient.Client, pool, networkInterface string) func(context.Context) error {
 	return func(ctx context.Context) error {
 		if err := tnClient.Ping(ctx); err != nil {
-			return fmt.Errorf("TrueNAS API unreachable: %w", err)
+			return pingError(err)
 		}
 
 		exists, err := tnClient.PoolExists(ctx, pool)

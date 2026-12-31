@@ -55,7 +55,7 @@ Examples:
 ```
 
 Examples:
-- "For anyone who lost K3s when TrueNAS shipped 25.04 — here's the path I rebuilt my homelab Kubernetes with"
+- "Lost K3s to TrueNAS 25.04 or later? Here's the path I rebuilt my homelab Kubernetes with"
 - "My TrueNAS rebooted overnight 3 times before I found the host-OOM bug. Here's what was actually wrong."
 - "I spent a weekend chasing 'intermittent NodeNotReady' flaps. Turned out to be ZFS."
 
@@ -182,7 +182,7 @@ Same milestone framing, different emphasis per audience.
 | **r/selfhosted** | Time + journey ("6 months in...") | Lessons, gotchas, the honest tradeoffs |
 | **r/homelab** | Hardware specs + build report | Real specs, workloads, "what I'd change" |
 | **r/kubernetes** | Technical milestone ("shipped X pattern after Y") | SDK gaps, architecture, code-adjacent insights |
-| **r/truenas** | Shared problem + solution ("if you also lost K3s in 25.04...") | TrueNAS-specific gotchas, ZFS, API quirks |
+| **r/truenas** | Shared problem + solution ("if you also lost K3s to 25.04 or later...") | TrueNAS-specific gotchas, ZFS, API quirks |
 | **r/golang** (M3 SAST, M4 lease) | Technical pattern + retrospective | Code snippets, design tradeoffs, "what I'd do differently" |
 | **r/devops** (M3 sizing, M4 upgrade) | Operational lesson | Day-2 practices, observable triggers, real numbers |
 

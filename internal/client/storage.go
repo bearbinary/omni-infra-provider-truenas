@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -41,7 +42,6 @@ func OmniManagedProperties(requestID string) []UserProperty {
 
 // EncryptionOptions configures ZFS native encryption for a dataset or zvol.
 type EncryptionOptions struct {
-	Algorithm  string `json:"algorithm,omitempty"`  // e.g., "AES-256-GCM" (default)
 	Passphrase string `json:"passphrase,omitempty"` // Encryption passphrase
 }
 
@@ -90,7 +90,6 @@ func (c *Client) CreateEncryptedZvol(ctx context.Context, name string, sizeGiB i
 		Encryption:        true,
 		InheritEncryption: boolPtr(false),
 		EncryptionOptions: &EncryptionOptions{
-			Algorithm:  "AES-256-GCM",
 			Passphrase: passphrase,
 		},
 	}
@@ -499,11 +498,29 @@ func (c *Client) PoolExists(ctx context.Context, pool string) (bool, error) {
 }
 
 // NetworkInterfaceChoices returns the valid NIC attach targets (bridges, VLANs, physical interfaces).
+// TrueNAS 25.x returns a flat name-to-label map; TrueNAS 27 returns names grouped by attach type.
 // JSON-RPC method: vm.device.nic_attach_choices
 func (c *Client) NetworkInterfaceChoices(ctx context.Context) (map[string]string, error) {
-	var choices map[string]string
+	var raw json.RawMessage
 
-	if err := c.call(ctx, "vm.device.nic_attach_choices", nil, &choices); err != nil {
+	if err := c.call(ctx, "vm.device.nic_attach_choices", nil, &raw); err != nil {
+		return nil, fmt.Errorf("vm.device.nic_attach_choices failed: %w", err)
+	}
+
+	choices := map[string]string{}
+
+	var namesByType map[string][]string
+	if json.Unmarshal(raw, &namesByType) == nil {
+		for _, names := range namesByType {
+			for _, name := range names {
+				choices[name] = name
+			}
+		}
+
+		return choices, nil
+	}
+
+	if err := json.Unmarshal(raw, &choices); err != nil {
 		return nil, fmt.Errorf("vm.device.nic_attach_choices failed: %w", err)
 	}
 

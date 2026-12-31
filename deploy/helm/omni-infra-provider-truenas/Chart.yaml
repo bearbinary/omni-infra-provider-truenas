@@ -1,6 +1,6 @@
 apiVersion: v2
 name: omni-infra-provider-truenas
-description: TrueNAS SCALE infrastructure provider for Sidero Labs Omni
+description: TrueNAS infrastructure provider for Sidero Labs Omni
 type: application
 version: 0.1.0
 appVersion: "0.13.0"

@@ -144,9 +144,9 @@ Spacing Reddit and Lemmy 24 hours apart lets you absorb feedback from one before
 `https://dev.to/cliftonz/<hero-post-slug>?utm_source=lemmy&utm_medium=selfhosted&utm_campaign=hero-2026-05`
 
 **Body**:
-> Six months ago, TrueNAS 25.04 shipped without built-in Kubernetes and my homelab cluster went dark. I didn't want to add a Proxmox box just to host K8s VMs — so I went a different way: Talos Linux directly on TrueNAS, managed by Sidero Omni.
+> TrueNAS has shipped without built-in Kubernetes since 25.04, and losing it took my homelab cluster dark. I didn't want to add a Proxmox box just to host K8s VMs, so I went a different way: Talos Linux directly on TrueNAS, managed by Sidero Omni.
 >
-> Six months in, here's what I learned the hard way:
+> Here's what I learned the hard way:
 >
 > 1. **Immutability changes everything.** Talos has no SSH, no shell, no package manager. By month three you stop "fixing" nodes — you replace them. Configuration drift stops being a phrase you use.
 >

@@ -52,19 +52,19 @@ Pick the description that fits the list's tone. Long for self-hosted/homelab aud
 ### Short form (≤120 chars)
 
 ```
-- [omni-infra-provider-truenas](https://github.com/bearbinary/omni-infra-provider-truenas) - Omni infrastructure provider for TrueNAS SCALE — runs Talos Linux VMs as Kubernetes nodes. MIT.
+- [omni-infra-provider-truenas](https://github.com/bearbinary/omni-infra-provider-truenas) - Omni infrastructure provider for TrueNAS that runs Talos Linux VMs as Kubernetes nodes. MIT.
 ```
 
 ### Medium form (≤200 chars)
 
 ```
-- [omni-infra-provider-truenas](https://github.com/bearbinary/omni-infra-provider-truenas) - Open-source Omni infrastructure provider that creates Talos Linux VMs on TrueNAS SCALE 25.04+ for managed Kubernetes clusters. WebSocket JSON-RPC, ZFS-backed zvols, immutable nodes. MIT.
+- [omni-infra-provider-truenas](https://github.com/bearbinary/omni-infra-provider-truenas) - Open-source Omni infrastructure provider that creates Talos Linux VMs on TrueNAS 27 (25.04+ supported) for managed Kubernetes clusters. WebSocket JSON-RPC, ZFS-backed zvols, immutable nodes. MIT.
 ```
 
 ### Long form (≤400 chars, only where allowed)
 
 ```
-- [omni-infra-provider-truenas](https://github.com/bearbinary/omni-infra-provider-truenas) - Open-source Omni infrastructure provider for TrueNAS SCALE. Turns a TrueNAS host into a fleet of Talos Linux VMs that Sidero Omni manages as a real multi-node Kubernetes cluster — no separate hypervisor, ZFS-backed VM disks, optional Longhorn data disks, MIT licensed, cassette-based integration tests, listed on the TrueNAS apps community catalog.
+- [omni-infra-provider-truenas](https://github.com/bearbinary/omni-infra-provider-truenas) - Open-source Omni infrastructure provider for TrueNAS. Turns a TrueNAS host into a fleet of Talos Linux VMs that Sidero Omni manages as a real multi-node Kubernetes cluster: no separate hypervisor, ZFS-backed VM disks, optional Longhorn data disks, MIT licensed, cassette-based integration tests, listed on the TrueNAS apps community catalog.
 ```
 
 ### Tags / keywords (where supported)
@@ -87,12 +87,12 @@ For each list that passes the research checklist:
 **Sample PR description template**:
 
 ```
-Adding omni-infra-provider-truenas — an open-source Omni infrastructure provider for TrueNAS SCALE.
+Adding omni-infra-provider-truenas, an open-source Omni infrastructure provider for TrueNAS.
 
 It turns a TrueNAS box into a fleet of Talos Linux VMs managed by Sidero Omni — letting users run a real multi-node Kubernetes cluster on hardware they already own.
 
 - MIT licensed
-- Active maintenance (current version: v0.16.1, regular releases)
+- Active maintenance (current version: v0.16.2, regular releases)
 - Listed on the TrueNAS apps community catalog
 - 42 cassette-based integration tests in CI
 

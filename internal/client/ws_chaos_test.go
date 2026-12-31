@@ -108,7 +108,7 @@ func TestWSChaos_ConcurrentCalls_DoNotSerialize(t *testing.T) {
 	server := startFakeMiddleware(t, 0)
 	host := strings.TrimPrefix(server.URL, "http://")
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 	defer transport.Close()
 
@@ -144,7 +144,7 @@ func TestWSChaos_CtxCancelDoesNotWaitForMutex(t *testing.T) {
 	server := startFakeMiddleware(t, 0)
 	host := strings.TrimPrefix(server.URL, "http://")
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 	defer transport.Close()
 
@@ -174,7 +174,7 @@ func TestWSChaos_NormalOperation(t *testing.T) {
 	server := startFakeMiddleware(t, 0) // No drops
 	host := strings.TrimPrefix(server.URL, "http://")
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 	defer transport.Close()
 
@@ -190,7 +190,7 @@ func TestWSChaos_MultipleCallsSucceed(t *testing.T) {
 	server := startFakeMiddleware(t, 0)
 	host := strings.TrimPrefix(server.URL, "http://")
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 	defer transport.Close()
 
@@ -210,7 +210,7 @@ func TestWSChaos_ConnectionDropMidSession_ReconnectsAndRetries(t *testing.T) {
 	host := strings.TrimPrefix(server.URL, "http://")
 
 	// Override reconnect cooldown for test speed
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 	defer transport.Close()
 
@@ -241,7 +241,7 @@ func TestWSChaos_ContextTimeout_DoesNotHang(t *testing.T) {
 	server := startFakeMiddleware(t, 0)
 	host := strings.TrimPrefix(server.URL, "http://")
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 	defer transport.Close()
 
@@ -313,7 +313,7 @@ func TestWSChaos_APIError_NotRetried(t *testing.T) {
 	_ = fm
 
 	host := strings.TrimPrefix(server.URL, "http://")
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 	defer transport.Close()
 

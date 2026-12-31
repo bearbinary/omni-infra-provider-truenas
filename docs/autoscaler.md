@@ -93,6 +93,7 @@ helm install omni-autoscaler deploy/helm/omni-autoscaler \
   --set omni.endpoint=https://omni.example.com \
   --set-file omni.serviceAccountKeyB64=/path/to/base64.txt \
   --set truenas.host=truenas.lan \
+  --set truenas.apiUsername=omni-provider \
   --set-file truenas.apiKey=/path/to/api-key.txt
 ```
 

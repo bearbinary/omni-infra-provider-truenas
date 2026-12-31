@@ -158,6 +158,42 @@ func TestNetworkInterfaceValid_False(t *testing.T) {
 	assert.False(t, valid)
 }
 
+func TestNetworkInterfaceChoices_ResponseShapes(t *testing.T) {
+	tests := []struct {
+		name     string
+		response string
+		want     map[string]string
+	}{
+		{
+			name:     "TrueNAS 25 flat map",
+			response: `{"br0": "br0", "vlan50": "vlan50: DMZ"}`,
+			want:     map[string]string{"br0": "br0", "vlan50": "vlan50: DMZ"},
+		},
+		{
+			name:     "TrueNAS 27 names grouped by type",
+			response: `{"BRIDGE": ["br100"], "MACVLAN": ["vlan666", "vlan100", "vlan50"]}`,
+			want: map[string]string{
+				"br100":   "br100",
+				"vlan666": "vlan666",
+				"vlan100": "vlan100",
+				"vlan50":  "vlan50",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := newMockClient(t, func(_ string, _ json.RawMessage) (any, *jsonRPCError) {
+				return json.RawMessage(tt.response), nil
+			})
+
+			choices, err := c.NetworkInterfaceChoices(context.Background())
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, choices)
+		})
+	}
+}
+
 func TestSHA256Dedup(t *testing.T) {
 	url1 := "https://factory.talos.dev/image/abc/v1.8.0/nocloud-amd64.iso"
 	url2 := "https://factory.talos.dev/image/def/v1.8.0/nocloud-amd64.iso"

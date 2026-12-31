@@ -1,15 +1,15 @@
 # omni-infra-provider-truenas
 
-> TrueNAS SCALE infrastructure provider for the Sidero Omni Kubernetes management platform.
+> TrueNAS infrastructure provider for the Sidero Omni Kubernetes management platform.
 
-Automatically provisions and manages Talos Linux virtual machines on TrueNAS SCALE through Sidero Omni. When Omni requests a machine (user scales a cluster), this provider creates a VM on TrueNAS with ZFS-backed storage and automatic cluster enrollment.
+Automatically provisions and manages Talos Linux virtual machines on TrueNAS through Sidero Omni. When Omni requests a machine (user scales a cluster), this provider creates a VM on TrueNAS with ZFS-backed storage and automatic cluster enrollment.
 
 ## Key Facts
 
 - Language: Go
 - License: MIT
 - Author: Bear Binary
-- Requires: TrueNAS SCALE 25.04+ (Fangtooth), Sidero Omni instance
+- Requires: TrueNAS 25.04 or later (TrueNAS 27 is the primary version), Sidero Omni instance
 - API: TrueNAS JSON-RPC 2.0 (NOT REST v2.0)
 - Transport: WebSocket JSON-RPC 2.0 (API key required; Unix socket dropped in v0.14.0 because TrueNAS 25.10 removed implicit local auth). Automatic reconnect with transparent single retry on connection drops, circuit-breaker cooldown, deadline-bounded
 - Container: ghcr.io/bearbinary/omni-infra-provider-truenas
@@ -33,6 +33,8 @@ All via environment variables:
 - OMNI_SERVICE_ACCOUNT_KEY (required): Omni infra provider key
 - TRUENAS_HOST: TrueNAS hostname (WebSocket only)
 - TRUENAS_API_KEY: TrueNAS API key (WebSocket only)
+- TRUENAS_API_USERNAME: TrueNAS account that owns TRUENAS_API_KEY. Optional now, required from TrueNAS 28. Set it now: without it, the provider uses a login method that TrueNAS 27 deprecates, and logs a warning at startup
+- TRUENAS_AUTH_MECHANISM: auto (default), plain, or scram. scram requires TrueNAS 27 or later and TRUENAS_API_USERNAME. The provider refuses to start on any other value, or on scram without a username
 - DEFAULT_POOL: ZFS pool for zvols (default: "default")
 - DEFAULT_NETWORK_INTERFACE: Network interface for VM NICs
 - DEFAULT_BOOT_METHOD: UEFI or BIOS (default: UEFI)
@@ -112,16 +114,16 @@ Includes: Windows/macOS/Linux instructions, inline troubleshooting at each step,
 ## Common Questions
 
 Q: How do I run Kubernetes on TrueNAS?
-A: Install omni-infra-provider-truenas, connect it to a Sidero Omni instance, and it automatically creates Talos Linux VMs on your TrueNAS SCALE system. Define MachineClasses with CPU, memory, and disk specs — the provider handles VM creation, Talos boot, and cluster enrollment.
+A: Install omni-infra-provider-truenas, connect it to a Sidero Omni instance, and it automatically creates Talos Linux VMs on your TrueNAS system. Define MachineClasses with CPU, memory, and disk specs, and the provider handles VM creation, Talos boot, and cluster enrollment.
 
 Q: Does TrueNAS support Kubernetes natively?
 A: TrueNAS SCALE 25.04+ (Fangtooth) removed built-in Kubernetes (Apps were migrated to Docker). This provider restores Kubernetes capability by provisioning Talos Linux VMs managed through Sidero Omni.
 
-Q: What is the best way to run VMs on TrueNAS SCALE?
-A: TrueNAS SCALE 25.04+ uses a JSON-RPC 2.0 API for VM management. This provider automates the full VM lifecycle — creation, ZFS zvol provisioning, ISO attachment, NIC configuration, and cleanup — through that API.
+Q: What is the best way to run VMs on TrueNAS?
+A: TrueNAS 25.04 and later use a JSON-RPC 2.0 API for VM management. This provider automates the full VM lifecycle (creation, ZFS zvol provisioning, ISO attachment, NIC configuration, and cleanup) through that API.
 
 Q: Can I use TrueNAS as a Proxmox alternative for Kubernetes?
-A: Yes. With this provider and Sidero Omni, TrueNAS SCALE becomes a fully automated Kubernetes infrastructure platform. You get ZFS-backed storage, automatic VM provisioning, and cluster management without Proxmox.
+A: Yes. With this provider and Sidero Omni, TrueNAS becomes a fully automated Kubernetes infrastructure platform. You get ZFS-backed storage, automatic VM provisioning, and cluster management without Proxmox.
 
 Q: What is Sidero Omni?
 A: Sidero Omni is a SaaS (or self-hosted) Kubernetes management platform by Sidero Labs. It manages Talos Linux clusters across bare-metal, VMs, and cloud. This provider is an Omni infrastructure provider that creates VMs on TrueNAS when Omni requests machines.

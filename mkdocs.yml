@@ -1,7 +1,7 @@
 site_name: omni-infra-provider-truenas
 site_url: https://bearbinary.github.io/omni-infra-provider-truenas/
 site_description: >-
-  TrueNAS SCALE infrastructure provider for Sidero Omni — automatically
+  TrueNAS infrastructure provider for Sidero Omni that automatically
   provisions and manages Talos Linux VMs via JSON-RPC 2.0. Run Kubernetes
   on your NAS with ZFS-backed storage and zero-touch VM lifecycle.
 site_author: Bear Binary

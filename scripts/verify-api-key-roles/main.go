@@ -1,12 +1,13 @@
 // verify-api-key-roles exercises every TrueNAS JSON-RPC method + the
 // /_upload endpoint that the provider calls, using an API key you supply.
-// Output is a pass/fail matrix telling you which of the 13 recommended
-// roles (or FULL_ADMIN) the key actually has.
+// Output is a pass/fail matrix of the permissions the provider needs,
+// labeled by TrueNAS role name.
 //
 // Usage:
 //
 //	TRUENAS_HOST=<host:port> \
 //	TRUENAS_API_KEY=<key> \
+//	TRUENAS_API_USERNAME=<key owner, optional> \
 //	TRUENAS_POOL=<pool> \
 //	go run ./scripts/verify-api-key-roles
 //
@@ -27,6 +28,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -55,11 +57,22 @@ type rpcResp struct {
 	JSONRPC string          `json:"jsonrpc"`
 	ID      int64           `json:"id"`
 	Result  json.RawMessage `json:"result,omitempty"`
-	Error   *struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
-	} `json:"error,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
 }
+
+const rpcCodeMethodNotFound = -32601
+
+const defaultNICAttach = "br0"
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+	Data    struct {
+		Reason string `json:"reason"`
+	} `json:"data"`
+}
+
+func (e *rpcError) Error() string { return e.Message }
 
 type probe struct {
 	conn   *websocket.Conn
@@ -104,14 +117,67 @@ func (p *probe) call(method string, params any) (json.RawMessage, error) {
 
 	var resp rpcResp
 	if err := p.conn.ReadJSON(&resp); err != nil {
-		return nil, err
+		return nil, errors.New(truenasrpc.RedactLikelySecrets(err.Error()))
 	}
 
 	if resp.Error != nil {
-		return nil, fmt.Errorf("%s", resp.Error.Message)
+		return nil, resp.Error
 	}
 
 	return resp.Result, nil
+}
+
+func (p *probe) login(username, apiKey string) error {
+	if username == "" {
+		fmt.Fprintln(os.Stderr, "TRUENAS_API_USERNAME is not set, set it to the account that owns TRUENAS_API_KEY: TrueNAS 28 removes the login that works without it")
+
+		legacyResult, err := p.call("auth.login_with_api_key", []string{apiKey})
+
+		var rpcErr *rpcError
+		if errors.As(err, &rpcErr) && rpcErr.Code == rpcCodeMethodNotFound {
+			return errors.New("this TrueNAS version no longer supports login without a username, set TRUENAS_API_USERNAME to the account that owns TRUENAS_API_KEY")
+		}
+
+		if err != nil {
+			return fmt.Errorf("%s; the API key is invalid or the user is disabled", failureReason(err))
+		}
+
+		var accepted bool
+		if err := json.Unmarshal(legacyResult, &accepted); err != nil || !accepted {
+			return errors.New("TrueNAS rejected the login (key refused): the API key was not accepted, check TRUENAS_API_KEY")
+		}
+
+		return nil
+	}
+
+	loginResult, err := p.call("auth.login_ex", map[string]string{
+		"mechanism": "API_KEY_PLAIN",
+		"username":  username,
+		"api_key":   apiKey,
+	})
+
+	var rpcErr *rpcError
+	if errors.As(err, &rpcErr) {
+		return errors.New(truenasrpc.LoginRPCError(rpcErr.Code, failureReason(rpcErr)))
+	}
+
+	if err != nil {
+		return err
+	}
+
+	var login struct {
+		ResponseType string   `json:"response_type"` //nolint:tagliatelle
+		URLs         []string `json:"urls"`
+	}
+	if err := json.Unmarshal(loginResult, &login); err != nil {
+		return errors.New(truenasrpc.UndecodableLogin)
+	}
+
+	if login.ResponseType != "SUCCESS" {
+		return errors.New(truenasrpc.LoginRefusal(login.ResponseType, login.URLs))
+	}
+
+	return nil
 }
 
 type result struct {
@@ -132,8 +198,17 @@ func (r result) status() string {
 	return "FAIL"
 }
 
+func failureReason(err error) string {
+	var rpcErr *rpcError
+	if errors.As(err, &rpcErr) && rpcErr.Data.Reason != "" {
+		return truenasrpc.RedactLikelySecrets(rpcErr.Data.Reason)
+	}
+
+	return truenasrpc.RedactLikelySecrets(err.Error())
+}
+
 func isAuthError(err error) bool {
-	m := strings.ToLower(err.Error())
+	m := strings.ToLower(failureReason(err))
 	return strings.Contains(m, "not authorized") ||
 		strings.Contains(m, "not allowed") ||
 		strings.Contains(m, "permission") ||
@@ -179,8 +254,8 @@ func main() {
 
 	p := &probe{conn: conn, host: host, apiKey: truenasclient.NewSecretString(apiKey)}
 
-	if _, authErr := p.call("auth.login_with_api_key", []string{apiKey}); authErr != nil {
-		fmt.Fprintf(os.Stderr, "auth failed: %v — the API key is invalid or the user is disabled\n", authErr)
+	if authErr := p.login(os.Getenv("TRUENAS_API_USERNAME"), apiKey); authErr != nil {
+		fmt.Fprintf(os.Stderr, "auth failed: %v\n", authErr)
 		_ = conn.Close()
 		os.Exit(1) //nolint:gocritic // conn already closed above
 	}
@@ -262,15 +337,9 @@ func main() {
 			_, err = p.call("vm.stop", []any{int(vmID), map[string]any{"force": true}})
 			add("vm.stop", "VM_WRITE", err)
 
-			nicAttach := "br0"
+			nicAttach := defaultNICAttach
 			if choicesResp, nicErr := p.call("vm.device.nic_attach_choices", nil); nicErr == nil {
-				var choices map[string]string
-				if json.Unmarshal(choicesResp, &choices) == nil {
-					for name := range choices {
-						nicAttach = name
-						break
-					}
-				}
+				nicAttach = nicAttachTarget(choicesResp)
 			}
 
 			devResp, devCreateErr := p.call("vm.device.create", map[string]any{
@@ -285,7 +354,7 @@ func main() {
 					ID *float64 `json:"id"`
 				}{ID: &devID})
 				if devID > 0 {
-					_, err = p.call("vm.device.update", []any{int(devID), map[string]any{"attributes": map[string]any{"dtype": "NIC", "type": "VIRTIO", "nic_attach": "br0"}}})
+					_, err = p.call("vm.device.update", []any{int(devID), map[string]any{"attributes": map[string]any{"dtype": "NIC", "type": "VIRTIO", "nic_attach": nicAttach}}})
 					add("vm.device.update", "VM_DEVICE_WRITE", err)
 
 					_, err = p.call("vm.device.delete", []any{int(devID)})
@@ -300,6 +369,28 @@ func main() {
 	if summary(results) != 0 {
 		os.Exit(1)
 	}
+}
+
+// nicAttachTarget picks one NIC attach target from vm.device.nic_attach_choices.
+// TrueNAS 25.x returns a flat name-to-label map; TrueNAS 27 returns names grouped by attach type.
+func nicAttachTarget(choices json.RawMessage) string {
+	var namesByType map[string][]string
+	if json.Unmarshal(choices, &namesByType) == nil {
+		for _, names := range namesByType {
+			if len(names) > 0 {
+				return names[0]
+			}
+		}
+	}
+
+	var labelsByName map[string]string
+	if json.Unmarshal(choices, &labelsByName) == nil {
+		for name := range labelsByName {
+			return name
+		}
+	}
+
+	return defaultNICAttach
 }
 
 // dialProbeWebSocket tries both TrueNAS WebSocket paths and returns the first
@@ -454,7 +545,7 @@ func printReport(results []result) {
 		row := fmt.Sprintf("%-40s %-30s %s", r.method, r.roleHint, status)
 
 		if r.err != nil {
-			row += " — " + truncate(r.err.Error(), 50)
+			row += ": " + truncate(failureReason(r.err), 50)
 		}
 
 		fmt.Println(row)
@@ -467,13 +558,16 @@ func printReport(results []result) {
 	fmt.Println()
 
 	if len(missingRoles) > 0 {
-		fmt.Println("MISSING ROLES (add these to the privilege):")
+		fmt.Println("MISSING ROLES:")
 
 		for r := range missingRoles {
 			fmt.Println("  - " + r)
 		}
-	} else {
-		fmt.Println("All 13 required roles present. Scoped key works for the provider.")
+
+		fmt.Println("TrueNAS 27 and later: add the provider user to the builtin_administrators group.")
+		fmt.Println("TrueNAS 25.x only: add the roles above to the custom privilege.")
+	} else if summary(results) == 0 {
+		fmt.Println("All required permissions present. This API key works for the provider.")
 	}
 }
 

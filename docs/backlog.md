@@ -63,6 +63,7 @@ Tracked improvements for future releases.
 - **Release Gate Hardening — Semver Sort + Tag-Matrix Match** — Two latent bugs in the release-workflow gates, both exposed the moment the first was fixed: (1) `is_newest` used `sort -rV` for semver ordering, but GNU version-sort ranks `v0.16.1-rc.5` ABOVE `v0.16.1` (extra suffix = greater), the opposite of semver. A stable cut immediately following an rc of the same version would have marked `is_newest=false` and skipped the `:preview` Docker tag update — silently keeping `:preview` on the RC. Fixed with a `sed 's/-/~/'` transform before sort (`~` sorts LOWER than end-of-string in `-V`). (2) The dry-run's tag-matrix assertion used `grep -qF` (substring), so `:0.16` falsely matched `:0.16.2-rc.1` — masking the very "MAJOR_MINOR emitted for prerelease" regression the step exists to catch. Switched every tag check to `grep -qxF` (exact whole-line match) piped via `printf '%s\n'`. Verified with dry-run on both `v0.16.2-rc.1` (prerelease) and `v0.16.2` (stable) — both green (unreleased)
 - **Declarative Dev-Env via jarvy** — `jarvy.toml` at repo root declares the 15-tool dev toolchain (Go 1.26+, golangci-lint v2+, betterleaks, delve, docker, gh, git, make, kubectl, helm, k9s, stern, ripgrep, fd, jq, yq, lazydocker) mirroring CLAUDE.md § Prerequisites plus the ops CLIs release-testing.md soak windows actually use. `make dev-setup` / `dev-diff` / `dev-doctor` wrap the jarvy CLI. Jarvy MCP server registered so the assistant can drive `jarvy_wizard_plan` / `jarvy_validate_config` from a session (unreleased)
 - **CI Dependency Sweep** — Rebased and squash-merged 10 stale-base dependabot PRs (actions/checkout 6.0.2→7.0.1, actions/setup-go 6.4.0→7.0.0, actions/setup-python→7.0.0, docker/setup-buildx-action→4.2.0, golangci-lint-action→9.3.0, docker/metadata-action→6.2.0, docker/login-action→4.4.0, docker/build-push-action→7.3.0, docker/setup-qemu-action→4.2.0, sigstore/cosign-installer→4.1.2). Closed 3 superseded ones (omni client, zap, opentelemetry group — already covered by main's earlier sweep). All post-merge CI runs on `main` green (unreleased)
+- **TrueNAS 27 Login Support**: `TRUENAS_API_USERNAME`, `TRUENAS_AUTH_MECHANISM` (`auto`, `plain`, `scram`), SCRAM-SHA-512 with channel binding, and login errors that name their cause. A SCRAM login bound to the server certificate works on a live TrueNAS 27.0.1; open work is in [TrueNAS 27 and 28 Follow-ups](#truenas-27-and-28-follow-ups) (unreleased)
 
 ## Upstream Issues
 
@@ -104,11 +105,53 @@ Pressure-based autoscaling of TrueNAS-provisioned clusters via the `omni-infra-p
 
 ---
 
+## TrueNAS 27 and 28 Follow-ups
+
+### Login and SCRAM
+- **gs2 flag `y` on the unbound SCRAM fallback**: try it against a real TrueNAS 27, because it lets the server detect that someone stripped the channel binding. A bound login works on a live 27.0.1, but whether TrueNAS accepts the flag is unverified. ([#73](https://github.com/bearbinary/omni-infra-provider-truenas/issues/73))
+- **ISO upload without the API key in a Bearer header**: find another upload path, because SCRAM covers only the WebSocket login. ([#74](https://github.com/bearbinary/omni-infra-provider-truenas/issues/74))
+- **Reconnect holds the connection lock through dial, login, and SCRAM key derivation**: `Close()` and callers with short deadlines wait behind it, measured at tens of seconds against a slow server. ([#75](https://github.com/bearbinary/omni-infra-provider-truenas/issues/75))
+- **Unbound login for certificate types with no defined binding (Ed25519)**: with `TRUENAS_INSECURE_SKIP_VERIFY=true`, this still ends in an unbound SCRAM login with only a warning. ([#76](https://github.com/bearbinary/omni-infra-provider-truenas/issues/76))
+- **Channel binding is not sticky**: after a bound SCRAM login, a reconnect can continue unbound with only a warning. A bound login now works on a live 27.0.1, so the open decision is whether a reconnect must stay bound. ([#77](https://github.com/bearbinary/omni-infra-provider-truenas/issues/77))
+- **Silent plain login in `auto`**: when the mechanism query fails, `auto` falls back to plain login without logging why. A rate-limited query is the exception, because the provider waits and asks again. ([#78](https://github.com/bearbinary/omni-infra-provider-truenas/issues/78))
+- **Startup error for an invalid `TRUENAS_AUTH_MECHANISM`**: it echoes the variable's value, which exposes a secret if someone pastes one there by mistake. ([#79](https://github.com/bearbinary/omni-infra-provider-truenas/issues/79))
+- **`AUTH_ERR` for a wrong username**: the provider cannot tell it from a refused channel binding, so it makes one extra login attempt and logs a misleading warning. ([#80](https://github.com/bearbinary/omni-infra-provider-truenas/issues/80))
+- **Unusual SCRAM input**: the provider has no specific handling for an unexpected `scram_type`, a `SUCCESS` reply to a SCRAM message, an empty salt, or a username that contains `,` or `=`. ([#81](https://github.com/bearbinary/omni-infra-provider-truenas/issues/81))
+- **TrueNAS 28 pre-releases**: check whether the legacy `/websocket` endpoint remains and which error shape a removed method returns, because the provider matches only codes 201 and -32601. ([#82](https://github.com/bearbinary/omni-infra-provider-truenas/issues/82))
+- **Unused branches of `UserFriendlyError` in `internal/client`**: its only production caller, in `cmd/omni-infra-provider-truenas/main.go`, passes login errors, so use or delete the other branches. ([#83](https://github.com/bearbinary/omni-infra-provider-truenas/issues/83))
+- **Temporary login errors other than rate limiting are fatal**: the provider waits and retries when TrueNAS rate-limits logins, but it treats every other JSON-RPC error answer to a login as a refusal, including ones that may be temporary. ([#84](https://github.com/bearbinary/omni-infra-provider-truenas/issues/84))
+- **Login read deadline and the rate limiter's delay**: the read deadline is 10 seconds, and TrueNAS can delay a rate-limit answer by up to 10 seconds. A small share of those answers therefore look like a lost connection, which the first connection does not retry. ([#85](https://github.com/bearbinary/omni-infra-provider-truenas/issues/85))
+- **Helm liveness probe during a long first-connection wait**: the health server starts only after the TrueNAS client connects, so Kubernetes can restart the pod about 70 to 100 seconds into a rate-limit wait. A `startupProbe` or an earlier health server would fix it. ([#86](https://github.com/bearbinary/omni-infra-provider-truenas/issues/86))
+- **SIGTERM during the first-connection wait**: the provider does not notice the signal until the wait ends, because `client.New` takes no context. ([#87](https://github.com/bearbinary/omni-infra-provider-truenas/issues/87))
+- **Rate-limit errors labeled as unreachable**: `pingError` in `cmd/omni-infra-provider-truenas/main.go` would prefix a rate-limit error from a reconnect with `TrueNAS API unreachable`. ([#88](https://github.com/bearbinary/omni-infra-provider-truenas/issues/88))
+- **Second rate-limit trigger**: TrueNAS answers every client with the rate-limit error when its limiter cache holds 100 entries, and it clears the cache every 600 seconds. That can outlast the provider's first-connection wait. ([#89](https://github.com/bearbinary/omni-infra-provider-truenas/issues/89))
+- **`auto` asks for mechanisms again on every first-connection retry**: a server that stops offering SCRAM between retries gets a plain login. ([#90](https://github.com/bearbinary/omni-infra-provider-truenas/issues/90))
+- **SCRAM iteration cap**: the provider accepts up to 1,000,000 iterations, and the upstream TrueNAS client accepts up to 5,000,000. TrueNAS 27.0.1 sends 500,000. ([#91](https://github.com/bearbinary/omni-infra-provider-truenas/issues/91))
+- **Login paths not tested live**: run the unbound SCRAM fallback and a login with certificate verification on against a real TrueNAS. ([#92](https://github.com/bearbinary/omni-infra-provider-truenas/issues/92))
+- **NIC choice labels are dropped**: TrueNAS 25.x returns labels as values, for example `vlan50: DMZ`, but the client flattens the 27 shape to the interface name as both key and value. Validation uses only the keys. ([#93](https://github.com/bearbinary/omni-infra-provider-truenas/issues/93))
+- **Unknown response types that contain digits**: the pattern `^[A-Z_]{1,64}$` excludes digits, so the error shows such a type as `unrecognized` instead of its name. The pattern is in `internal/truenasrpc/login.go`, which the provider client and `scripts/verify-api-key-roles` share. ([#94](https://github.com/bearbinary/omni-infra-provider-truenas/issues/94))
+
+### Cassettes
+- **Re-record cassettes post-1.26.5 bump**: record the TrueNAS 27 set, because none exists yet, then return the cassette age limit from 180 to 90 days. ([#95](https://github.com/bearbinary/omni-infra-provider-truenas/issues/95))
+- **TrueNAS 27 cassette for the autoscaler capacity test**: write or record one, because the test has only a 25.x recording. ([#96](https://github.com/bearbinary/omni-infra-provider-truenas/issues/96))
+- **`TestIntegration_WebSocketReconnect` logs in without a username**: pass `TRUENAS_TEST_API_USERNAME`, because TrueNAS 28 removes the old login. ([#97](https://github.com/bearbinary/omni-infra-provider-truenas/issues/97))
+- **`CI_REQUIRE_CASSETTES` and the two cassette sets**: decide how the gate treats each set once the 27 set is recorded, because it checks only the frozen 25.x set today. The decision is deferred until then. ([#98](https://github.com/bearbinary/omni-infra-provider-truenas/issues/98))
+- **Outdated cassette age comments**: the comment on `DefaultCassetteMaxAgeDays` still describes the 2026-04-10 recordings, and a comment in `internal/autoscaler/capacity_cassette_test.go` says 90 days while the limit is 180. ([#99](https://github.com/bearbinary/omni-infra-provider-truenas/issues/99))
+
+### `scripts/verify-api-key-roles`
+- **Plain login only**: the script ignores `TRUENAS_AUTH_MECHANISM`, so it sends the API key even when the provider is set to `scram`. ([#100](https://github.com/bearbinary/omni-infra-provider-truenas/issues/100))
+- **Loose denial matching**: broad phrase matching can mark an ordinary "permission denied" failure as `DENIED`, and an expired session shows as `FAIL`. ([#101](https://github.com/bearbinary/omni-infra-provider-truenas/issues/101))
+- **Misleading advice for a rate-limited login**: the script still reports it as "check the account and API key settings". ([#102](https://github.com/bearbinary/omni-infra-provider-truenas/issues/102))
+- **NIC choice for the device probes**: the script falls back to `br0` when the server returns no NIC choices, and it picks an arbitrary target when several exist. ([#103](https://github.com/bearbinary/omni-infra-provider-truenas/issues/103))
+
+---
+
 ## CI/CD & Release
 
 ### Nightly Cassette Drift Detection
 Connect the TrueNAS box to GitHub Actions via Tailscale or Cloudflare Tunnel so the nightly E2E workflow can re-record cassettes from live TrueNAS and detect API drift automatically.
 Opens an issue when cassette responses differ from what's committed.
+This now applies to the TrueNAS 27 set only: `make test-record` writes to `27/`, and the 25.x set is frozen. `e2e.yaml` passes `TRUENAS_TEST_API_USERNAME`, but the maintainer still has to create the repository secret.
 
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: "FAQ — Frequently Asked Questions"
-description: "Common questions about running Kubernetes on TrueNAS SCALE with omni-infra-provider-truenas, Sidero Omni, and Talos Linux."
+description: "Common questions about running Kubernetes on TrueNAS with omni-infra-provider-truenas, Sidero Omni, and Talos Linux."
 ---
 
 # Frequently Asked Questions
@@ -9,7 +9,7 @@ description: "Common questions about running Kubernetes on TrueNAS SCALE with om
 
 ### How do I run Kubernetes on TrueNAS?
 
-Install omni-infra-provider-truenas, connect it to a Sidero Omni instance, and define MachineClasses with CPU, memory, and disk specs. The provider automatically creates Talos Linux VMs on your TrueNAS SCALE system, boots them, and enrolls them in your Omni-managed cluster.
+Install omni-infra-provider-truenas, connect it to a Sidero Omni instance, and define MachineClasses with CPU, memory, and disk specs. The provider automatically creates Talos Linux VMs on your TrueNAS system, boots them, and enrolls them in your Omni-managed cluster.
 
 ### Does TrueNAS support Kubernetes natively?
 
@@ -17,7 +17,7 @@ TrueNAS SCALE 25.04+ (Fangtooth) removed built-in Kubernetes — Apps now run on
 
 ### Can I use TrueNAS as a Proxmox alternative for Kubernetes?
 
-Yes. With this provider and Sidero Omni, TrueNAS SCALE becomes a fully automated Kubernetes infrastructure platform. You get ZFS-backed storage, automatic VM provisioning, and cluster management without Proxmox.
+Yes. With this provider and Sidero Omni, TrueNAS becomes a fully automated Kubernetes infrastructure platform. You get ZFS-backed storage, automatic VM provisioning, and cluster management without Proxmox.
 
 ### What is Sidero Omni?
 

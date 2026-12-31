@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -13,7 +14,9 @@ import (
 	"net/http"
 	"net/url"
 	"runtime/debug"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -23,7 +26,9 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
+	"go.uber.org/zap"
 
+	"github.com/bearbinary/omni-infra-provider-truenas/internal/scram"
 	"github.com/bearbinary/omni-infra-provider-truenas/internal/telemetry"
 	"github.com/bearbinary/omni-infra-provider-truenas/internal/truenasrpc"
 )
@@ -34,6 +39,10 @@ const (
 	maxBackoff           = 30 * time.Second
 	closeTimeout         = 10 * time.Second
 	reconnectCooldown    = 30 * time.Second // Minimum time between reconnect bursts
+
+	// TrueNAS counts logins per address in 60s windows. Six waits of the
+	// reconnect backoff add up to 61s, which outlasts one window.
+	maxRateLimitWaits = 6
 
 	// wsMaxMessageBytes caps a single WebSocket frame. TrueNAS replies (even
 	// large `pool.dataset.query` results) fit well under this ceiling; the cap
@@ -109,7 +118,11 @@ type wsTransport struct {
 	readerDone chan struct{}
 	readerErr  error // guarded by pendingMu
 
+	username           string
 	apiKey             SecretString
+	mechanism          LoginMechanism
+	scramSucceeded     bool // guarded by connMu
+	logger             *zap.Logger
 	host               string
 	insecureSkipVerify bool
 	wg                 sync.WaitGroup
@@ -195,7 +208,7 @@ func dialWebSocket(host string, insecureSkipVerify bool) (*websocket.Conn, error
 			if resp != nil {
 				statusInfo = fmt.Sprintf(" (HTTP %d)", resp.StatusCode)
 			}
-			return nil, fmt.Errorf("failed to connect to %s%s: %w — is this TrueNAS SCALE 25.04+?", host, statusInfo, err)
+			return nil, fmt.Errorf("failed to connect to %s%s: %w, is this TrueNAS 25.04 or later?", host, statusInfo, err)
 		}
 	}
 
@@ -210,38 +223,46 @@ func dialWebSocket(host string, insecureSkipVerify bool) (*websocket.Conn, error
 	return conn, nil
 }
 
-// warnCleartextFallback emits the security-critical warning before the
-// API key transits an unencrypted ws:// connection. Loopback is suppressed
+// warnCleartextFallback emits the security-critical warning before a login that
+// may expose the API key on an unencrypted ws:// connection. Loopback is suppressed
 // because dev/CI setups legitimately hit ws://127.0.0.1.
 func warnCleartextFallback(host string) {
 	if isLoopbackHost(host) {
 		return
 	}
-	slog.Warn("truenas websocket falling back to unencrypted ws:// — API key is sent in cleartext",
+	slog.Warn("truenas websocket falling back to unencrypted ws://, API key may be sent in cleartext depending on the login mechanism",
 		slog.String("host", host),
 		slog.String("remediation", "unset TRUENAS_INSECURE_SKIP_VERIFY or fix the TLS cert"),
 	)
 }
 
 // newWSTransport creates a WebSocket transport and authenticates.
-func newWSTransport(host string, apiKey SecretString, insecureSkipVerify bool) (*wsTransport, error) {
-	conn, err := dialWebSocket(host, insecureSkipVerify)
+func newWSTransport(cfg Config) (*wsTransport, error) {
+	conn, err := dialWebSocket(cfg.Host, cfg.InsecureSkipVerify)
 	if err != nil {
 		return nil, err
 	}
 
+	logger := cfg.Logger
+	if logger == nil {
+		logger = zap.NewNop()
+	}
+
 	t := &wsTransport{
 		conn:               conn,
-		apiKey:             apiKey,
-		host:               host,
-		insecureSkipVerify: insecureSkipVerify,
+		username:           cfg.Username,
+		apiKey:             NewSecretString(cfg.APIKey),
+		mechanism:          cfg.LoginMechanism,
+		logger:             logger,
+		host:               cfg.Host,
+		insecureSkipVerify: cfg.InsecureSkipVerify,
 		pending:            make(map[string]chan *wsResponse),
 		writeSem:           make(chan struct{}, 1),
 		closeCh:            make(chan struct{}),
 		uploadClient: &http.Client{
 			Transport: &http.Transport{
 				TLSClientConfig: &tls.Config{
-					InsecureSkipVerify: insecureSkipVerify, //nolint:gosec
+					InsecureSkipVerify: cfg.InsecureSkipVerify, //nolint:gosec
 				},
 			},
 			// Never auto-follow redirects: a malicious or misconfigured server
@@ -256,8 +277,8 @@ func newWSTransport(host string, apiKey SecretString, insecureSkipVerify bool) (
 	// Handshake + auth use synchronous reads under deadline before the reader
 	// goroutine takes over. Once the reader is started, all reads go through
 	// the demultiplexer.
-	if err := t.handshakeAndAuth(); err != nil {
-		_ = conn.Close()
+	if err := t.firstLogin(cfg.sleep); err != nil {
+		_ = t.conn.Close()
 
 		return nil, err
 	}
@@ -267,7 +288,41 @@ func newWSTransport(host string, apiKey SecretString, insecureSkipVerify bool) (
 	return t, nil
 }
 
-// handshakeAndAuth runs the initial DDP connect + auth.login_with_api_key
+func (t *wsTransport) firstLogin(sleep func(time.Duration)) error {
+	if sleep == nil {
+		sleep = time.Sleep
+	}
+
+	backoff := initialBackoff
+
+	for range maxRateLimitWaits {
+		err := t.handshakeAndAuth()
+		if !errors.Is(err, errLoginRateLimited) {
+			return err
+		}
+
+		_ = t.conn.Close()
+
+		t.warnRateLimited(backoff)
+		sleep(backoff)
+		backoff = min(backoff*2, maxBackoff)
+
+		conn, err := dialWebSocket(t.host, t.insecureSkipVerify)
+		if err != nil {
+			return err
+		}
+
+		t.conn = conn
+	}
+
+	return t.handshakeAndAuth()
+}
+
+func (t *wsTransport) warnRateLimited(wait time.Duration) {
+	t.logger.Warn("TrueNAS is rate-limiting logins, waiting before the next attempt", zap.Duration("wait", wait))
+}
+
+// handshakeAndAuth runs the initial DDP connect + login
 // sequence on a freshly-dialed connection. Must be called before the reader
 // goroutine is started.
 func (t *wsTransport) handshakeAndAuth() error {
@@ -319,15 +374,17 @@ func (t *wsTransport) readLoop(conn *websocket.Conn, done chan struct{}) {
 	for {
 		var resp wsResponse
 		if err := conn.ReadJSON(&resp); err != nil {
+			readerErr := errors.New(redactLikelySecrets(err.Error()))
+
 			t.pendingMu.Lock()
-			t.readerErr = err
+			t.readerErr = readerErr
 
 			for id, ch := range t.pending {
 				// Non-blocking send: the cap-1 channel guarantees delivery
 				// unless a response was already delivered, in which case the
 				// waiter has already consumed it.
 				select {
-				case ch <- &wsResponse{ID: id, connLost: true, Error: &wsError{Error: -1, Reason: "connection lost: " + err.Error()}}:
+				case ch <- &wsResponse{ID: id, connLost: true, Error: &wsError{Error: -1, Reason: "connection lost: " + readerErr.Error()}}:
 				default:
 				}
 			}
@@ -540,9 +597,9 @@ func (t *wsTransport) sleepInterruptible(ctx context.Context, d time.Duration) e
 // exponential backoff. Takes connMu write lock for the duration so no caller
 // can observe a half-transition. All sleeps (cooldown + backoff) go through
 // sleepInterruptible so a concurrent Close (or the caller's own ctx expiry)
-// aborts the reconnect and gets the lock released promptly; the residual
-// hold is bounded by one dial+handshake (~10s handshake timeout), not the
-// full backoff budget.
+// aborts the reconnect and gets the lock released promptly. A dial, handshake
+// or login already under way is not interrupted: the lock stays held until that
+// attempt ends, including every login round trip and SCRAM key derivation.
 // observedGen is the connGen snapshot the caller took before its failed
 // call; when it is stale the connection has already been replaced by a
 // concurrent reconnect and this call returns nil immediately so the caller
@@ -593,6 +650,10 @@ func (t *wsTransport) reconnect(ctx context.Context, observedGen uint64) error {
 
 	for attempt := range maxReconnectAttempts {
 		if attempt > 0 {
+			if errors.Is(lastErr, errLoginRateLimited) {
+				t.warnRateLimited(backoff)
+			}
+
 			if err := t.sleepInterruptible(ctx, backoff); err != nil {
 				return err
 			}
@@ -618,6 +679,12 @@ func (t *wsTransport) reconnect(ctx context.Context, observedGen uint64) error {
 
 		if err := t.handshakeAndAuth(); err != nil {
 			_ = t.conn.Close()
+
+			var loginErr loginError
+			if errors.As(err, &loginErr) {
+				return err
+			}
+
 			lastErr = err
 
 			continue
@@ -654,56 +721,300 @@ func (t *wsTransport) connect() error {
 
 	var resp wsResponse
 	if err := t.conn.ReadJSON(&resp); err != nil {
-		return fmt.Errorf("failed to read connect response: %w", err)
+		return fmt.Errorf("failed to read connect response: %s", redactLikelySecrets(err.Error()))
 	}
 
 	if resp.Msg != "connected" {
-		return fmt.Errorf("unexpected connect response: %s", resp.Msg)
+		return fmt.Errorf("unexpected connect response: %s", redactLikelySecrets(resp.Msg))
 	}
 
 	return nil
 }
 
-// authenticate sends the auth.login_with_api_key method.
+// loginError is a failed login that reconnect does not retry, whether TrueNAS
+// refused it or the client gave up.
+type loginError string
+
+func (e loginError) Error() string { return string(e) }
+
+var errLoginRateLimited = errors.New("TrueNAS is rate-limiting logins: too many logins from this address, wait a minute before trying again and check for other clients that log in repeatedly")
+
 func (t *wsTransport) authenticate() error {
+	if err := t.login(); err != nil {
+		return err
+	}
+
+	t.authed = true
+
+	return nil
+}
+
+func (t *wsTransport) login() error {
+	if t.username == "" {
+		if t.mechanism == LoginSCRAM {
+			return loginError("TrueNAS login failed (username missing): TRUENAS_AUTH_MECHANISM selects SCRAM, which needs TRUENAS_API_USERNAME, set it to the account that owns TRUENAS_API_KEY")
+		}
+
+		return t.loginWithoutUsername()
+	}
+
+	if t.mechanism == LoginPlain {
+		return t.loginPlain()
+	}
+
+	offered, err := t.offersSCRAM()
+	if err != nil && (t.mechanism == LoginSCRAM || t.scramSucceeded || errors.Is(err, errLoginRateLimited)) {
+		return err
+	}
+
+	if offered {
+		if err := t.loginSCRAM(); err != nil {
+			return err
+		}
+
+		t.scramSucceeded = true
+
+		return nil
+	}
+
+	if t.mechanism == LoginSCRAM {
+		return loginError("TrueNAS login failed (SCRAM not offered): TRUENAS_AUTH_MECHANISM selects SCRAM, which requires TrueNAS 27 or later, upgrade TrueNAS or change TRUENAS_AUTH_MECHANISM")
+	}
+
+	if t.scramSucceeded {
+		return loginError("TrueNAS login failed (SCRAM no longer offered): an earlier login used SCRAM, so the provider did not send the API key, check that TRUENAS_HOST is the intended server, or restart the provider if TrueNAS was downgraded")
+	}
+
+	return t.loginPlain()
+}
+
+func (t *wsTransport) offersSCRAM() (bool, error) {
+	resp, err := t.loginRequest(wsRequest{
+		Method: "auth.mechanism_choices",
+		Params: []any{},
+	})
+	if err != nil {
+		return false, err
+	}
+
+	if resp.Error != nil {
+		if resp.Error.isNoMethod() {
+			return false, nil
+		}
+
+		return false, mechanismQueryFailure(fmt.Sprintf("error %d: %s", resp.Error.Error, redactLikelySecrets(resp.Error.Reason)))
+	}
+
+	var mechanisms []string
+	if err := json.Unmarshal(resp.Result, &mechanisms); err != nil {
+		return false, mechanismQueryFailure("undecodable response: " + err.Error())
+	}
+
+	return slices.Contains(mechanisms, "SCRAM"), nil
+}
+
+func mechanismQueryFailure(cause string) error {
+	return loginError(fmt.Sprintf("TrueNAS login failed (mechanism query failed): %s, the provider requires SCRAM here and did not send the API key, check that TRUENAS_HOST is the intended server", cause))
+}
+
+func (t *wsTransport) loginSCRAM() error {
+	tlsConn, ok := t.conn.NetConn().(*tls.Conn)
+	if !ok {
+		return t.warnAndExchangeUnbound("no TLS")
+	}
+
+	binding, err := scram.ChannelBinding(tlsConn.ConnectionState().PeerCertificates[0])
+	if err != nil {
+		return t.warnAndExchangeUnbound("unsupported certificate type")
+	}
+
+	return t.exchangeSCRAMWithFallback(binding)
+}
+
+func (t *wsTransport) warnAndExchangeUnbound(reason string) error {
+	t.logger.Warn("TrueNAS login is not bound to the server certificate", zap.String("reason", reason))
+
+	return t.exchangeSCRAMWithFallback(nil)
+}
+
+func (t *wsTransport) exchangeSCRAMWithFallback(binding []byte) error {
+	nonce := make([]byte, 32)
+	rand.Read(nonce)
+
+	exchange := scram.Exchange{
+		Username:       t.username,
+		APIKey:         t.apiKey.Reveal(),
+		Nonce:          nonce,
+		ChannelBinding: binding,
+	}
+
+	clientFirst, err := exchange.ClientFirst()
+	if err != nil {
+		return loginError(fmt.Sprintf("TrueNAS login failed (malformed API key): %s, check TRUENAS_API_KEY", scramCause(err)))
+	}
+
+	serverFirst, err := t.sendSCRAMMessage("CLIENT_FIRST_MESSAGE", clientFirst)
+	if err != nil {
+		return err
+	}
+
+	if binding != nil && serverFirst.ResponseType == "AUTH_ERR" {
+		if t.insecureSkipVerify {
+			return loginError("TrueNAS login failed (AUTH_ERR): the server did not accept a login bound to its certificate, either the account or key is wrong (check TRUENAS_API_USERNAME and TRUENAS_API_KEY) or the server refused the binding, and the provider will not retry unbound because certificate verification is disabled, check that TRUENAS_HOST is the intended server, then enable verification with TRUENAS_INSECURE_SKIP_VERIFY=false, or select TRUENAS_AUTH_MECHANISM=plain only if you trust the connection, since plain sends the API key")
+		}
+
+		return t.warnAndExchangeUnbound("server refused binding")
+	}
+
+	if serverFirst.ResponseType != "SCRAM_RESPONSE" {
+		return serverFirst.refusal()
+	}
+
+	clientFinal, expected, err := exchange.ClientFinal(serverFirst.RFCStr)
+	if err != nil {
+		return loginError(fmt.Sprintf("TrueNAS login failed (unusable SCRAM challenge): %s, the provider cannot answer this challenge, check that this TrueNAS version is supported", scramCause(err)))
+	}
+
+	serverFinal, err := t.sendSCRAMMessage("CLIENT_FINAL_MESSAGE", clientFinal)
+	if err != nil {
+		return err
+	}
+
+	if serverFinal.ResponseType != "SCRAM_RESPONSE" {
+		return serverFinal.refusal()
+	}
+
+	if err := scram.VerifyServerFinal(expected, serverFinal.RFCStr); err != nil {
+		return loginError("TrueNAS login failed (server not verified): the server did not prove that it knows the API key, check that TRUENAS_HOST is the intended server")
+	}
+
+	return nil
+}
+
+func (t *wsTransport) sendSCRAMMessage(scramType, message string) (loginReply, error) {
+	return t.sendLoginEx(map[string]string{
+		"mechanism":  "SCRAM",
+		"scram_type": scramType,
+		"rfc_str":    message,
+	})
+}
+
+func scramCause(err error) string {
+	return redactLikelySecrets(strings.TrimPrefix(err.Error(), "scram: "))
+}
+
+// loginWithoutUsername uses a method that TrueNAS 28 removes.
+func (t *wsTransport) loginWithoutUsername() error {
+	resp, err := t.loginRequest(wsRequest{
+		Method: "auth.login_with_api_key",
+		Params: []any{t.apiKey.Reveal()},
+	})
+	if err != nil {
+		return err
+	}
+
+	if resp.Error != nil {
+		if resp.Error.isNoMethod() {
+			return loginError("TrueNAS rejected the login (method not found): this TrueNAS version does not support login without a username, set TRUENAS_API_USERNAME to the account that owns TRUENAS_API_KEY")
+		}
+
+		return resp.Error.loginRefusal()
+	}
+
+	var result bool
+	if err := json.Unmarshal(resp.Result, &result); err != nil || !result {
+		return loginError("TrueNAS rejected the login (key refused): the API key was not accepted, check TRUENAS_API_KEY")
+	}
+
+	return nil
+}
+
+func (t *wsTransport) loginPlain() error {
+	reply, err := t.sendLoginEx(map[string]string{
+		"mechanism": "API_KEY_PLAIN",
+		"username":  t.username,
+		"api_key":   t.apiKey.Reveal(),
+	})
+	if err != nil {
+		return err
+	}
+
+	if reply.ResponseType != "SUCCESS" {
+		return reply.refusal()
+	}
+
+	return nil
+}
+
+type loginReply struct {
+	ResponseType string   `json:"response_type"` //nolint:tagliatelle
+	URLs         []string `json:"urls"`
+	RFCStr       string   `json:"rfc_str"` //nolint:tagliatelle
+}
+
+func (t *wsTransport) sendLoginEx(params map[string]string) (loginReply, error) {
+	resp, err := t.loginRequest(wsRequest{
+		Method: "auth.login_ex",
+		Params: []any{params},
+	})
+	if err != nil {
+		return loginReply{}, err
+	}
+
+	if resp.Error != nil {
+		return loginReply{}, resp.Error.loginRefusal()
+	}
+
+	var reply loginReply
+	if err := json.Unmarshal(resp.Result, &reply); err != nil {
+		return loginReply{}, loginError(truenasrpc.UndecodableLogin)
+	}
+
+	return reply, nil
+}
+
+func (r loginReply) refusal() error {
+	return loginError(truenasrpc.LoginRefusal(r.ResponseType, r.URLs))
+}
+
+func (e *wsError) isNoMethod() bool {
+	return e.Error == ErrCodeNoMethod || e.Error == ErrCodeRPCNoMethod
+}
+
+func (e *wsError) isRateLimit() bool {
+	return e.Error == ErrCodeBusy && strings.Contains(e.Reason, "Rate Limit Exceeded")
+}
+
+func (e *wsError) loginRefusal() error {
+	return loginError(truenasrpc.LoginRPCError(e.Error, e.Reason))
+}
+
+// loginRequest reads the reply itself, so it must run before the reader goroutine starts.
+func (t *wsTransport) loginRequest(req wsRequest) (*wsResponse, error) {
+	req.Msg = "method"
+	req.ID = "auth"
+
 	t.conn.SetWriteDeadline(time.Now().Add(10 * time.Second)) //nolint:errcheck
 
-	if err := t.conn.WriteJSON(wsRequest{
-		Msg:    "method",
-		Method: "auth.login_with_api_key",
-		ID:     "auth",
-		Params: []any{t.apiKey.Reveal()},
-	}); err != nil {
-		return fmt.Errorf("failed to send auth request: %w", err)
+	if err := t.conn.WriteJSON(req); err != nil {
+		return nil, fmt.Errorf("failed to send auth request: %w", err)
 	}
 
 	t.conn.SetReadDeadline(time.Now().Add(10 * time.Second)) //nolint:errcheck
 
 	var resp wsResponse
 	if err := t.conn.ReadJSON(&resp); err != nil {
-		return fmt.Errorf("failed to read auth response: %w", err)
+		return nil, fmt.Errorf("failed to read auth response: %s", redactLikelySecrets(err.Error()))
 	}
 
-	// Clear deadlines for normal operation
 	t.conn.SetReadDeadline(time.Time{})  //nolint:errcheck
 	t.conn.SetWriteDeadline(time.Time{}) //nolint:errcheck
 
-	if resp.Error != nil {
-		// Sanitize: TrueNAS middleware has historically echoed request params
-		// back in error reasons. If the Reason string contains a long
-		// alphanumeric substring that resembles an API key, redact it before
-		// wrapping into an error that may be logged upstream.
-		return fmt.Errorf("auth error: %s", redactLikelySecrets(resp.Error.Reason))
+	if resp.Error != nil && resp.Error.isRateLimit() {
+		return nil, errLoginRateLimited
 	}
 
-	var result bool
-	if err := json.Unmarshal(resp.Result, &result); err != nil || !result {
-		return fmt.Errorf("authentication rejected — check TRUENAS_API_KEY")
-	}
-
-	t.authed = true
-
-	return nil
+	return &resp, nil
 }
 
 // wsRequestCounter is the monotonic source of JSON-RPC request IDs. Uses
@@ -963,14 +1274,18 @@ func (t *wsTransport) UploadFile(ctx context.Context, destPath string, data io.R
 
 	resp, err := t.uploadClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("upload failed: %w", err)
+		if ctx.Err() != nil {
+			return fmt.Errorf("upload failed: %w", ctx.Err())
+		}
+
+		return fmt.Errorf("upload failed: %s", redactLikelySecrets(err.Error()))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// Limit error body read to 1MB to prevent OOM from malicious/broken server
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		err := fmt.Errorf("upload failed: status %d: %s", resp.StatusCode, string(body))
+		err := fmt.Errorf("upload failed: status %d: %s", resp.StatusCode, redactLikelySecrets(string(body)))
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 

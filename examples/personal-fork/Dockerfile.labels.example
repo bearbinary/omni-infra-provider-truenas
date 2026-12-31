@@ -9,7 +9,7 @@
 #
 # --- upstream ---
 # LABEL org.opencontainers.image.title="omni-infra-provider-truenas" \
-#       org.opencontainers.image.description="TrueNAS SCALE infrastructure provider for Sidero Omni" \
+#       org.opencontainers.image.description="TrueNAS infrastructure provider for Sidero Omni" \
 #       org.opencontainers.image.url="https://github.com/bearbinary/omni-infra-provider-truenas" \
 #       org.opencontainers.image.source="https://github.com/bearbinary/omni-infra-provider-truenas" \
 #       org.opencontainers.image.vendor="Bear Binary" \
@@ -17,7 +17,7 @@
 #
 # --- fork (edit YOUR-HANDLE + description + vendor) ---
 LABEL org.opencontainers.image.title="omni-infra-provider-truenas" \
-      org.opencontainers.image.description="TrueNAS SCALE infrastructure provider for Sidero Omni (personal fork)" \
+      org.opencontainers.image.description="TrueNAS infrastructure provider for Sidero Omni (personal fork)" \
       org.opencontainers.image.url="https://github.com/YOUR-HANDLE/omni-infra-provider-truenas" \
       org.opencontainers.image.source="https://github.com/YOUR-HANDLE/omni-infra-provider-truenas" \
       org.opencontainers.image.vendor="Your Name" \

@@ -1,13 +1,13 @@
 ---
 title: "Kubernetes on TrueNAS SCALE: the Talos + Omni Path (2026 Guide)"
 published: false
-description: "How to run a real multi-node Kubernetes cluster on TrueNAS SCALE 25.04+ using Talos Linux VMs managed by Sidero Omni — without a second hypervisor."
+description: "How to run a real multi-node Kubernetes cluster on TrueNAS 27 (25.04+ supported) using Talos Linux VMs managed by Sidero Omni, without a second hypervisor."
 tags: kubernetes, truenas, homelab, talos
 cover_image: ""
 series: "Self-hosted Kubernetes on TrueNAS"
 ---
 
-**TL;DR — You can run a real, multi-node Kubernetes cluster on your TrueNAS SCALE NAS without buying a separate hypervisor, without abandoning ZFS, and without giving up on managed cluster tooling. The path: Sidero Omni manages the cluster, Talos Linux runs inside each VM, and a small open-source provider I maintain — [`omni-infra-provider-truenas`](https://github.com/bearbinary/omni-infra-provider-truenas) — wires the two together so VMs appear, join, and disappear on demand.**
+**TL;DR: You can run a real, multi-node Kubernetes cluster on your TrueNAS box without buying a separate hypervisor, without abandoning ZFS, and without giving up on managed cluster tooling. The path: Sidero Omni manages the cluster, Talos Linux runs inside each VM, and a small open-source provider I maintain, [`omni-infra-provider-truenas`](https://github.com/bearbinary/omni-infra-provider-truenas), wires the two together so VMs appear, join, and disappear on demand.**
 
 I'm Zac Clifton. I built this provider after TrueNAS dropped its built-in Kubernetes support and I needed my homelab cluster back. If you want the story of *why and how I built it*, that's [TrueNAS killed Kubernetes — so I brought it back](https://dev.to/cliftonz/truenas-killed-kubernetes-so-i-brought-it-back-4n7h). **This post is the canonical how-to** — start to running cluster, no narrative detour.
 
@@ -17,7 +17,7 @@ A companion YouTube walkthrough is up at *[Self-hosted Kubernetes on a TrueNAS b
 
 ## Who this guide is for
 
-- You own (or are buying) a TrueNAS SCALE 25.04+ ("Fangtooth") box with at least 4 cores and 16 GB of RAM to spare.
+- You own (or are buying) a TrueNAS 27 box (25.04 "Fangtooth" and later also supported) with at least 4 cores and 16 GB of RAM to spare.
 - You want **Kubernetes**, not the built-in TrueNAS Docker apps. You've outgrown them, or you want skills that transfer.
 - You don't want to install Proxmox or ESXi alongside TrueNAS just to host VMs. One machine, one OS.
 - You're comfortable in a terminal. Nothing exotic — `kubectl`, `omnictl`, copy-paste YAML.
@@ -44,7 +44,7 @@ The tradeoff worth naming up front: your NAS's CPU and RAM are shared between fi
 
 ```mermaid
 flowchart LR
-    NAS[TrueNAS SCALE box] --> VMs[Talos Linux VMs]
+    NAS[TrueNAS box] --> VMs[Talos Linux VMs]
     VMs --> K8s[Kubernetes cluster]
     K8s --> Apps[Your homelab apps]
     Omni[Sidero Omni - cloud] -.manages.-> VMs
@@ -60,7 +60,7 @@ flowchart LR
 
 | Piece | Job |
 |---|---|
-| **[TrueNAS SCALE 25.04+](https://www.truenas.com/truenas-scale/)** | Hosts the VMs. Provides ZFS storage for VM disks and (optionally) your cluster's persistent volumes. |
+| **[TrueNAS 27](https://www.truenas.com/truenas-scale/)** (25.04+ supported) | Hosts the VMs. Provides ZFS storage for VM disks and (optionally) your cluster's persistent volumes. |
 | **[Sidero Omni](https://omni.siderolabs.com/)** | The Kubernetes management platform. Creates clusters, schedules upgrades, hands you a kubeconfig. Free tier covers homelab use. |
 | **[Talos Linux](https://www.talos.dev/)** | A minimal, immutable Linux that boots into Kubernetes and nothing else. No SSH, no shell, no package manager. You'll like it more than you expect to. |
 
@@ -126,7 +126,7 @@ Three things in the TrueNAS UI:
 
 1. **Identify your ZFS pool** (Storage). Note the top-level name — `tank`, `data`, `default`, whatever. VM disks land here.
 2. **Create a network bridge** (Network > Interfaces > Add → Type: Bridge → Bridge Members: your primary NIC → DHCP: on). This briefly drops your NAS off the network while the IP moves onto the bridge. Name it `br0`. VMs share this bridge.
-3. **Create a dedicated API key user.** Don't use root. Create `omni-provider` with password disabled, add it to the `builtin_administrators` group, then create an API key for that user. The reasoning (a TrueNAS quirk involving `SYS_ADMIN` and HTTP upload) is in the [TrueNAS setup guide](https://github.com/bearbinary/omni-infra-provider-truenas/blob/main/docs/truenas-setup.md#5-api-key).
+3. **Create a dedicated API key user.** Don't use root. Create `omni-provider` with password disabled, add it to the `builtin_administrators` group, then create an API key for that user. The reasoning (a TrueNAS quirk involving `SYS_ADMIN` and HTTP upload) is in the [TrueNAS setup guide](https://github.com/bearbinary/omni-infra-provider-truenas/blob/main/docs/truenas-setup.md#3-api-key).
 
 ### Step 3 — Install the provider
 
@@ -346,7 +346,7 @@ Yes. Omni manages both in the same cluster. Use this provider for VM-based contr
 
 ### Is the provider production-ready?
 
-For homelab and small-team use, yes — I run it as my daily driver. The recent v0.16.1 line shipped a host-OOM safety check, a SAST sweep, and 42 cassette-based integration tests that run in CI without TrueNAS hardware. That said: it's MIT-licensed open source maintained by one person (me), under an issues-only contribution model. Use accordingly.
+For homelab and small-team use, yes. I run it as my daily driver. The v0.16.1 line shipped a host-OOM safety check, a SAST sweep, and 42 cassette-based integration tests that run in CI without TrueNAS hardware. That said: it's MIT-licensed open source maintained by one person (me), under an issues-only contribution model. Use accordingly.
 
 ---
 

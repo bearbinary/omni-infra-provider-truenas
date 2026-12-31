@@ -41,10 +41,11 @@ func isSensitiveFieldName(name string) bool {
 }
 
 // sensitiveMethods names JSON-RPC methods whose first positional parameter is
-// itself a secret (no nested field to target). All positional params become
+// or contains a secret. All positional params become
 // `[REDACTED]` strings in the recorded cassette for these methods.
 var sensitiveMethods = map[string]bool{
 	"auth.login_with_api_key":   true,
+	"auth.login_ex":             true,
 	"auth.login":                true,
 	"auth.login_with_token":     true,
 	"auth.generate_token":       true,
@@ -107,7 +108,7 @@ func walkRedact(v any) any {
 }
 
 // redactMethodParams scrubs the params of a recorded call. For methods whose
-// first positional param IS the secret, every positional param is blanked;
+// first positional param is or contains the secret, every positional param is blanked;
 // otherwise the sensitive-field walker runs.
 func redactMethodParams(method string, params json.RawMessage) json.RawMessage {
 	if sensitiveMethods[method] {

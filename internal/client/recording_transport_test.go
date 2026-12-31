@@ -70,6 +70,15 @@ func TestRedactMethodParams_SensitiveMethod(t *testing.T) {
 	assert.Contains(t, string(out), "[REDACTED]")
 }
 
+func TestRedactMethodParams_LoginEx(t *testing.T) {
+	t.Parallel()
+
+	in := json.RawMessage(`[{"mechanism":"API_KEY_PLAIN","username":"omni","api_key":"1-ABCDEFGHIJ"}]`)
+	out := redactMethodParams("auth.login_ex", in)
+
+	assert.JSONEq(t, `["[REDACTED]"]`, string(out))
+}
+
 func TestRedactMethodParams_NonSensitiveMethod(t *testing.T) {
 	t.Parallel()
 

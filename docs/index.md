@@ -1,19 +1,19 @@
 ---
-title: "omni-infra-provider-truenas — Run Kubernetes on TrueNAS SCALE"
-description: "Automatically provision Talos Linux VMs on TrueNAS SCALE through Sidero Omni. ZFS-backed storage, zero-touch lifecycle, homelab-ready."
+title: "omni-infra-provider-truenas: Run Kubernetes on TrueNAS"
+description: "Automatically provision Talos Linux VMs on TrueNAS through Sidero Omni. ZFS-backed storage, zero-touch lifecycle, homelab-ready."
 ---
 
 # omni-infra-provider-truenas
 
-**Automatically provision and manage Talos Linux VMs on TrueNAS SCALE through [Sidero Omni](https://omni.siderolabs.com/).**
+**Automatically provision and manage Talos Linux VMs on TrueNAS through [Sidero Omni](https://omni.siderolabs.com/).**
 
 Turn your TrueNAS server into a fully automated Kubernetes platform — no Proxmox, no manual VM setup, no maintenance overhead.
 
 ## What is this?
 
-An open-source infrastructure provider that bridges [Sidero Omni](https://omni.siderolabs.com/) and [TrueNAS SCALE](https://www.truenas.com/truenas-scale/). When you scale a Kubernetes cluster in Omni, this provider automatically creates a Talos Linux VM on TrueNAS — complete with ZFS-backed storage, network configuration, and automatic cluster enrollment. When machines are removed, it cleans everything up.
+An open-source infrastructure provider that bridges [Sidero Omni](https://omni.siderolabs.com/) and [TrueNAS](https://www.truenas.com/truenas-scale/). When you scale a Kubernetes cluster in Omni, this provider automatically creates a Talos Linux VM on TrueNAS, complete with ZFS-backed storage, network configuration, and automatic cluster enrollment. When machines are removed, it cleans everything up.
 
-**Requires TrueNAS SCALE 25.04+ (Fangtooth).** Uses the JSON-RPC 2.0 API exclusively.
+**Requires TrueNAS 25.04 or later.** TrueNAS 27 is the primary version. Uses the JSON-RPC 2.0 API exclusively.
 
 ## Key Features
 
@@ -32,7 +32,7 @@ An open-source infrastructure provider that bridges [Sidero Omni](https://omni.s
 flowchart TD
     A[User scales cluster] -->|MachineRequest| B[Sidero Omni]
     B -->|MachineRequest| C[omni-infra-provider-truenas]
-    C -->|JSON-RPC 2.0| D[TrueNAS SCALE]
+    C -->|JSON-RPC 2.0| D[TrueNAS]
     D --> E[VM + zvol created]
     E -->|SideroLink · WireGuard| F[Joins Omni cluster]
 ```
@@ -61,7 +61,7 @@ flowchart TD
 
 === "Docker Compose on TrueNAS (Recommended)"
 
-    Run the container directly on your TrueNAS host via **Apps > Discover > Install via YAML**. Create an API key first — see [TrueNAS Setup > API Key](truenas-setup.md#5-api-key) for the recommended dedicated non-root user + scoped roles. Do **not** use the `root` user's key.
+    Run the container directly on your TrueNAS host via **Apps > Discover > Install via YAML**. Create an API key first. See [TrueNAS Setup > API Key](truenas-setup.md#3-api-key) for the recommended dedicated non-root user in `builtin_administrators`. Do **not** use the `root` user's key.
 
     ```yaml
     services:
@@ -74,6 +74,7 @@ flowchart TD
           OMNI_SERVICE_ACCOUNT_KEY: "<your-key>"
           TRUENAS_HOST: "localhost"
           TRUENAS_API_KEY: "<truenas-api-key>"
+          TRUENAS_API_USERNAME: "omni-provider"
           TRUENAS_INSECURE_SKIP_VERIFY: "true"
           DEFAULT_POOL: "default"
           DEFAULT_NETWORK_INTERFACE: "br0"
@@ -86,6 +87,7 @@ flowchart TD
       --namespace omni-infra-provider --create-namespace \
       --set omniEndpoint="https://omni.example.com" \
       --set truenasHost="truenas.local" \
+      --set truenasApiUsername="omni-provider" \
       --set secrets.omniServiceAccountKey="<your-key>" \
       --set secrets.truenasApiKey="<your-api-key>"
     ```
@@ -94,7 +96,7 @@ flowchart TD
 
     ```bash
     cp .env.example .env
-    # Fill in OMNI_ENDPOINT, OMNI_SERVICE_ACCOUNT_KEY, TRUENAS_HOST, TRUENAS_API_KEY
+    # Fill in OMNI_ENDPOINT, OMNI_SERVICE_ACCOUNT_KEY, TRUENAS_HOST, TRUENAS_API_KEY, TRUENAS_API_USERNAME
     docker compose -f deploy/docker-compose.yaml up -d
     ```
 
@@ -107,7 +109,7 @@ flowchart TD
 :   TrueNAS SCALE 25.04+ removed built-in Kubernetes. This provider restores that capability via Sidero Omni and Talos Linux VMs.
 
 **Can I use this instead of Proxmox?**
-:   Yes. With this provider and Sidero Omni, TrueNAS SCALE becomes a fully automated Kubernetes infrastructure platform with ZFS-backed storage — no Proxmox needed.
+:   Yes. With this provider and Sidero Omni, TrueNAS becomes a fully automated Kubernetes infrastructure platform with ZFS-backed storage, no Proxmox needed.
 
 **What are the minimum requirements?**
-:   TrueNAS SCALE 25.04+, ~4 CPU cores, 16 GB RAM, and 50 GB free disk for a single-node cluster. See the [Getting Started guide](getting-started.md) for full sizing.
+:   TrueNAS 25.04 or later, ~4 CPU cores, 16 GB RAM, and 50 GB free disk for a single-node cluster. See the [Getting Started guide](getting-started.md) for full sizing.

@@ -2,7 +2,7 @@
 
 Ready-to-submit descriptions for publishing the bundled dashboards on [grafana.com/grafana/dashboards](https://grafana.com/grafana/dashboards/). Each section maps to one JSON file and matches the fields of the Grafana Labs dashboard upload form (Name, Summary, Description, Tags, Required data sources).
 
-All four dashboards scrape metrics emitted by the [`omni-infra-provider-truenas`](https://github.com/bearbinary/omni-infra-provider-truenas) service — a Sidero Omni infrastructure provider for TrueNAS SCALE. Metrics are prefixed `truenas_*` and exposed via OpenTelemetry on `/metrics`. A `$job` template variable scopes all queries to the provider job, and dashboards cross-link with exemplars from Prometheus into Tempo traces, Loki logs, and Pyroscope profiles.
+All four dashboards scrape metrics emitted by the [`omni-infra-provider-truenas`](https://github.com/bearbinary/omni-infra-provider-truenas) service, a Sidero Omni infrastructure provider for TrueNAS. Metrics are prefixed `truenas_*` and exposed via OpenTelemetry on `/metrics`. A `$job` template variable scopes all queries to the provider job, and dashboards cross-link with exemplars from Prometheus into Tempo traces, Loki logs, and Pyroscope profiles.
 
 ## Common Requirements
 
@@ -71,7 +71,7 @@ Deep-dive dashboard for operators debugging slow or failing VM creation. Splits 
 
 **Description:**
 
-Observability for the WebSocket JSON-RPC 2.0 client the provider uses to drive TrueNAS SCALE (25.04+ Fangtooth). Shows aggregate latency percentiles, per-method breakdowns (so you can see which TrueNAS call is slow), rate-limiter queue depth (so you know when you're back-pressuring TrueNAS), and WebSocket reconnect counts (so you catch transport flapping early). Traces and Loki logs are wired up for deep-dive on individual slow calls.
+Observability for the WebSocket JSON-RPC 2.0 client the provider uses to drive TrueNAS (25.04 or later). Shows aggregate latency percentiles, per-method breakdowns (so you can see which TrueNAS call is slow), rate-limiter queue depth (so you know when you're back-pressuring TrueNAS), and WebSocket reconnect counts (so you catch transport flapping early). Traces and Loki logs are wired up for deep-dive on individual slow calls.
 
 **Panels:**
 

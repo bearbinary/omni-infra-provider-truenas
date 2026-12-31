@@ -21,11 +21,11 @@ LinkedIn rule of thumb for personal-brand growth: 1 post/week, native long-form 
 
 > When TrueNAS dropped built-in Kubernetes in 25.04, a lot of homelab clusters quietly died.
 >
-> Mine was one of them — so I built the way back. An open-source Omni provider that turns a TrueNAS SCALE box into a fleet of Talos Linux VMs, managed by Sidero Omni. One machine. Real multi-node Kubernetes. No second hypervisor.
+> Mine was one of them, so I built the way back. An open-source Omni provider that turns a TrueNAS box into a fleet of Talos Linux VMs, managed by Sidero Omni. One machine. Real multi-node Kubernetes. No second hypervisor.
 >
 > The project has been live for several months. What I haven't been doing is talking about it — and that ends today.
 >
-> I'm spinning up a YouTube channel covering the parts of self-hosted Kubernetes nobody else writes about: Talos Linux, Sidero Omni, TrueNAS SCALE, ZFS-backed storage, sizing for real workloads, and the failure modes that bite you in week three.
+> I'm spinning up a YouTube channel covering the parts of self-hosted Kubernetes nobody else writes about: Talos Linux, Sidero Omni, TrueNAS, ZFS-backed storage, sizing for real workloads, and the failure modes that bite you in week three.
 >
 > First video drops this week — the canonical install walkthrough. Monthly cadence after that.
 >
@@ -46,7 +46,7 @@ LinkedIn rule of thumb for personal-brand growth: 1 post/week, native long-form 
 
 **Body**:
 
-> Background: I'm an infrastructure engineer. I run a TrueNAS SCALE box at home. When TrueNAS 25.04 shipped without Kubernetes, I had two options: migrate to Proxmox, or build something that didn't exist yet.
+> Background: I'm an infrastructure engineer. I run a TrueNAS box at home. When TrueNAS 25.04 shipped without Kubernetes, I had two options: migrate to Proxmox, or build something that didn't exist yet.
 >
 > I picked option two. Eight months later, the result is open-source, MIT licensed, listed on the TrueNAS apps community catalog, and has cassette-based integration tests so the CI doesn't need a NAS plugged in.
 >
@@ -73,7 +73,7 @@ LinkedIn rule of thumb for personal-brand growth: 1 post/week, native long-form 
 
 **Body**:
 
-> The full canonical walkthrough is up on YouTube — TrueNAS SCALE 25.04+, Sidero Omni, Talos Linux, and the open-source provider that wires them together.
+> The full canonical walkthrough is up on YouTube: TrueNAS 27 (25.04+ supported), Sidero Omni, Talos Linux, and the open-source provider that wires them together.
 >
 > What's in it:
 >
@@ -167,7 +167,7 @@ LinkedIn rule of thumb for personal-brand growth: 1 post/week, native long-form 
 
 **Body**:
 
-> Last month's v0.16.1 release closed a bug that taught me something about validating at the schema boundary.
+> The v0.16.1 release closed a bug that taught me something about validating at the schema boundary.
 >
 > The provider lets you specify two memory values on a VM: `memory` (the hard limit) and `min_memory` (optional soft floor). The combination is meaningful — `min_memory` must be ≤ `memory`.
 >

@@ -18,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	"go.uber.org/zap"
 
 	"github.com/bearbinary/omni-infra-provider-truenas/internal/telemetry"
 )
@@ -28,13 +29,38 @@ type Client struct {
 	semaphore chan struct{} // Limits concurrent API calls to prevent overwhelming TrueNAS
 }
 
+// LoginMechanism selects how the client proves it holds the API key.
+type LoginMechanism string
+
+const (
+	// LoginAuto uses SCRAM when TrueNAS offers it and LoginPlain otherwise. Once
+	// SCRAM has succeeded, the client never goes back to LoginPlain. Without a
+	// Username it behaves as LoginPlain.
+	LoginAuto LoginMechanism = "auto"
+	// LoginPlain sends the API key to TrueNAS, with or without a Username.
+	LoginPlain LoginMechanism = "plain"
+	// LoginSCRAM never sends the API key to log in. It requires TrueNAS 27 or later.
+	LoginSCRAM LoginMechanism = "scram"
+)
+
 // Config holds TrueNAS connection parameters.
 type Config struct {
 	// Host is the TrueNAS hostname or IP (e.g., "truenas.local" or "192.168.1.100"). Required.
 	Host string
 
+	// Username is the TrueNAS account that owns APIKey. Optional before TrueNAS 28,
+	// which removes the login that works without it.
+	Username string
+
 	// APIKey is the TrueNAS API key. Required.
 	APIKey string
+
+	// LoginMechanism behaves as LoginAuto for any value other than LoginPlain and
+	// LoginSCRAM, including the empty string.
+	LoginMechanism LoginMechanism
+
+	// Logger receives login warnings, including those from reconnects. Optional.
+	Logger *zap.Logger
 
 	// InsecureSkipVerify disables TLS certificate verification for WebSocket connections.
 	InsecureSkipVerify bool
@@ -43,6 +69,9 @@ type Config struct {
 	// Prevents overwhelming the middleware during large scale-ups.
 	// Defaults to 8 if not set.
 	MaxConcurrentCalls int
+
+	// sleep replaces time.Sleep between rate-limited first logins in tests.
+	sleep func(time.Duration)
 }
 
 const defaultMaxConcurrentCalls = 8
@@ -59,8 +88,17 @@ func New(cfg Config) (*Client, error) {
 		return nil, fmt.Errorf("TRUENAS_API_KEY is required")
 	}
 
-	t, err := newWSTransport(cfg.Host, NewSecretString(cfg.APIKey), cfg.InsecureSkipVerify)
+	t, err := newWSTransport(cfg)
 	if err != nil {
+		var loginErr loginError
+		if errors.As(err, &loginErr) {
+			return nil, loginErr
+		}
+
+		if errors.Is(err, errLoginRateLimited) {
+			return nil, errLoginRateLimited
+		}
+
 		return nil, fmt.Errorf("failed to connect via websocket: %w", err)
 	}
 
@@ -148,20 +186,31 @@ func (e *APIError) Error() string {
 
 // Common TrueNAS middleware error codes.
 const (
-	ErrCodeNotFound      = 2  // ENOENT — resource does not exist
-	ErrCodeInvalid       = 11 // EINVAL — invalid argument (also used for "already exists" in some contexts)
-	ErrCodeNoMemory      = 12 // ENOMEM — host cannot guarantee guest memory (vm.start)
-	ErrCodeDenied        = 13 // EACCES — permission denied
-	ErrCodeExists        = 17 // EEXIST — resource already exists
-	ErrCodeNoSpace       = 28 // ENOSPC — no space left on device
-	ErrCodeMatchNotFound = 22 // EINVAL repurposed — `query` with `{"get": true}` found zero rows (TrueNAS `MatchNotFound()`)
+	ErrCodeNotFound      = 2      // ENOENT: resource does not exist
+	ErrCodeInvalid       = 11     // EINVAL: invalid argument (also used for "already exists" in some contexts)
+	ErrCodeNoMemory      = 12     // ENOMEM: host cannot guarantee guest memory (vm.start)
+	ErrCodeDenied        = 13     // EACCES: permission denied
+	ErrCodeBusy          = 16     // EBUSY: resource busy, also a login over the rate limit
+	ErrCodeExists        = 17     // EEXIST: resource already exists
+	ErrCodeNoSpace       = 28     // ENOSPC: no space left on device
+	ErrCodeMatchNotFound = 22     // EINVAL repurposed: `query` with `{"get": true}` found zero rows (TrueNAS `MatchNotFound()`)
+	ErrCodeNoMethod      = 201    // ENOMETHOD: the API method does not exist on this TrueNAS version
+	ErrCodeRPCNoMethod   = -32601 // the same condition as reported by a standard JSON-RPC server
 )
 
 // UserFriendlyError returns a human-readable error message for common TrueNAS errors.
-// Used to set meaningful status messages on MachineRequestStatus in Omni.
 func UserFriendlyError(err error) string {
 	if err == nil {
 		return ""
+	}
+
+	var loginErr loginError
+	if errors.As(err, &loginErr) {
+		return loginErr.Error()
+	}
+
+	if errors.Is(err, errLoginRateLimited) {
+		return errLoginRateLimited.Error()
 	}
 
 	var apiErr *APIError
@@ -200,6 +249,17 @@ func UserFriendlyError(err error) string {
 	default:
 		return apiErr.Error()
 	}
+}
+
+// IsLoginError returns true if TrueNAS answered the login with a refusal or an
+// answer the client cannot use, or the client could not attempt it with the
+// configured credentials. A connection lost or timed out during the login is a
+// connection failure, not a login error, and a rate-limited login is temporary,
+// so it is not one either.
+func IsLoginError(err error) bool {
+	var loginErr loginError
+
+	return errors.As(err, &loginErr)
 }
 
 // IsNotFound returns true if the error indicates the resource was not found.

@@ -17,7 +17,7 @@ Research into running integration tests against a real TrueNAS instance in CI (G
 
 ### Option A: Persistent TrueNAS Instance (CI connects remotely)
 
-A TrueNAS box runs 24/7 (or on-demand). CI jobs use `TRUENAS_TEST_HOST` + `TRUENAS_TEST_API_KEY` as GitHub secrets and connect via WebSocket.
+A TrueNAS box runs 24/7 (or on-demand). CI jobs use `TRUENAS_TEST_HOST`, `TRUENAS_TEST_API_KEY`, and `TRUENAS_TEST_API_USERNAME` as GitHub secrets and connect via WebSocket.
 
 **Pros**: Simple CI workflow (just add env vars), fast (no boot overhead), identical to production
 **Cons**: Ongoing cost, state leaks between runs (mitigated by `omni-inttest-*` cleanup), single point of failure
@@ -62,7 +62,7 @@ Only bare metal or nested-virt-capable hosts work:
 ### Phase 1 (do now): Persistent instance + GitHub secrets
 
 1. Use your existing TrueNAS instance (or a Hetzner CPX31 at ~$13/mo for isolation)
-2. Add `TRUENAS_TEST_HOST` and `TRUENAS_TEST_API_KEY` as GitHub repository secrets
+2. Add `TRUENAS_TEST_HOST`, `TRUENAS_TEST_API_KEY`, and `TRUENAS_TEST_API_USERNAME` as GitHub repository secrets
 3. Add an integration test job to `ci.yaml`:
 
 ```yaml
@@ -80,8 +80,9 @@ integration:
       env:
         TRUENAS_TEST_HOST: ${{ secrets.TRUENAS_TEST_HOST }}
         TRUENAS_TEST_API_KEY: ${{ secrets.TRUENAS_TEST_API_KEY }}
+        TRUENAS_TEST_API_USERNAME: ${{ secrets.TRUENAS_TEST_API_USERNAME }}
         TRUENAS_TEST_POOL: ${{ secrets.TRUENAS_TEST_POOL || 'tank' }}
-        TRUENAS_TEST_NIC_ATTACH: ${{ secrets.TRUENAS_TEST_NIC_ATTACH || 'br0' }}
+        TRUENAS_TEST_NETWORK_INTERFACE: ${{ secrets.TRUENAS_TEST_NETWORK_INTERFACE || 'br0' }}
       run: make test-integration
 ```
 
@@ -91,7 +92,7 @@ integration:
 
 When full E2E tests are needed (VMs that boot Talos and join Omni):
 - Get a Hetzner AX42 (~$50/mo)
-- Install TrueNAS SCALE 25.04+
+- Install TrueNAS 25.04 or later (TrueNAS 27 is the primary version)
 - Either run a GitHub self-hosted runner on it, or connect remotely via WebSocket
 
 ### What NOT to do
@@ -105,7 +106,7 @@ When full E2E tests are needed (VMs that boot Talos and join Omni):
 ## Security Considerations
 
 - The TrueNAS test instance should be **isolated** (dedicated pool, no production data)
-- API key should have **minimal privileges** (or use a dedicated test user)
+- The API key needs a **dedicated test user in `builtin_administrators`**, because the tests create and delete VMs and datasets and upload files
 - GitHub secrets are not available to PR workflows from forks (handled by the `if:` condition above)
 - Consider a **firewall rule** allowing only GitHub Actions IPs, or use a VPN/Tailscale tunnel to the test instance
 
@@ -118,5 +119,5 @@ When full E2E tests are needed (VMs that boot Talos and join Omni):
 | **Is it feasible?** | Yes. Straightforward for Phase 1, Phase 2 needs bare metal. |
 | **Cheapest option?** | Use your existing TrueNAS box ($0) or Hetzner cloud VM (~$13/mo) |
 | **Best option?** | Hetzner AX42 bare metal (~$50/mo) — covers both Phase 1 and Phase 2 |
-| **CI changes needed?** | Add one job to `ci.yaml` + 2-4 GitHub secrets |
+| **CI changes needed?** | Add one job to `ci.yaml` + 3-5 GitHub secrets |
 | **Time to set up?** | ~1 hour for Phase 1 |

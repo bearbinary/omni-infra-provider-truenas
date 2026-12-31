@@ -94,6 +94,12 @@ spec:
             {{- if .Values.truenas.host }}
             - name: TRUENAS_HOST
               value: {{ .Values.truenas.host | quote }}
+            {{- if .Values.truenas.apiUsername }}
+            - name: TRUENAS_API_USERNAME
+              value: {{ .Values.truenas.apiUsername | quote }}
+            {{- end }}
+            - name: TRUENAS_AUTH_MECHANISM
+              value: {{ .Values.truenas.authMechanism | quote }}
             - name: TRUENAS_INSECURE_SKIP_VERIFY
               value: {{ .Values.truenas.insecureSkipVerify | quote }}
             - name: DEFAULT_POOL

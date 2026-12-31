@@ -9,7 +9,7 @@ series: "Build-in-public: omni-infra-provider-truenas"
 
 **TL;DR — The Omni SDK doesn't ship leader election for infrastructure providers. Run two processes with the same `PROVIDER_ID` and they both pick up every `MachineRequest`, racing on VM creation and zvol allocation. I built a distributed lease in ~200 lines of Go on top of Omni's optimistic-concurrency state, using annotations on the `ProviderStatus` resource as the lease object. This post walks through the design, the upstream bug I had to route around, and the parts I'd build differently next time.**
 
-I'm Zac Clifton. I maintain [`omni-infra-provider-truenas`](https://github.com/bearbinary/omni-infra-provider-truenas) — an open-source Omni infrastructure provider that runs Talos VMs on TrueNAS SCALE. The singleton lease is the chunk of code I'm proudest of in the whole project, partly because I had to build it and partly because building it taught me what distributed systems primitives are really *for*.
+I'm Zac Clifton. I maintain [`omni-infra-provider-truenas`](https://github.com/bearbinary/omni-infra-provider-truenas), an open-source Omni infrastructure provider that runs Talos VMs on TrueNAS. The singleton lease is the chunk of code I'm proudest of in the whole project, partly because I had to build it and partly because building it taught me what distributed systems primitives are really *for*.
 
 For project context: [TrueNAS killed Kubernetes — so I brought it back](https://dev.to/cliftonz/truenas-killed-kubernetes-so-i-brought-it-back-4n7h).
 

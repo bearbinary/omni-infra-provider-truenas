@@ -7,6 +7,8 @@ metadata:
 data:
   OMNI_ENDPOINT: {{ .Values.omniEndpoint | quote }}
   TRUENAS_HOST: {{ .Values.truenasHost | quote }}
+  TRUENAS_API_USERNAME: {{ .Values.truenasApiUsername | quote }}
+  TRUENAS_AUTH_MECHANISM: {{ .Values.truenasAuthMechanism | quote }}
   TRUENAS_INSECURE_SKIP_VERIFY: {{ .Values.truenasInsecureSkipVerify | quote }}
   PROVIDER_ID: {{ .Values.provider.id | quote }}
   PROVIDER_NAME: {{ .Values.provider.name | quote }}

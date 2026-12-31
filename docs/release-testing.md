@@ -31,7 +31,7 @@ stable tag touches any of the following:
 | Env-var names, formats, or defaults | A user's deployment.yaml / docker-compose.yaml / TrueNAS app values stop being parsed correctly |
 | `Dockerfile` (USER, COPY mode, ENTRYPOINT) | Container fails to start with `permission denied` or wrong-uid bind mounts on TrueNAS hosts |
 | `internal/singleton/` lease behavior | Two processes race on lease acquisition or stale-takeover; users see flapping registrations in Omni |
-| `internal/client/` JSON-RPC method names, params, or response handling | TrueNAS 25.04 / 25.10 / 26.x ship slightly different method shapes; we own the compatibility window |
+| `internal/client/` JSON-RPC method names, params, or response handling | TrueNAS 25.04 / 25.10 / 27 ship slightly different method shapes; we own the compatibility window |
 | `internal/resources/`, COSI typed-resource fields | Existing Machine resources fail to decode after upgrade; provider crash-loops |
 | Telemetry surface (metric names, labels, dashboard JSONs) | Downstream Grafana boards / Prometheus alert rules reference renamed series |
 | Chart `templates/`, `ix_values.yaml`, `questions.yaml` (in `truenas/apps`) | Saved values from N stop being valid under N+1; Helm upgrade fails mid-rollout |
@@ -66,10 +66,13 @@ are not deleted — they serve as evidence of the iteration), a new
 ## Pre-Soak Test Matrix
 
 These four paths must all pass on the **cohort environment** (`talos-default`
-on the maintainer's TrueNAS SCALE 25.10.1 host) before the soak window opens.
+on the maintainer's TrueNAS 27 host) before the soak window opens.
 Cohort environment because (a) we have control of the host and Omni tenant,
 and (b) the workload exercises the real provision path with a real
 `MachineClass`.
+
+TrueNAS 25.x can no longer be soak-tested live, because the maintainer's NAS
+runs TrueNAS 27. Only the frozen recorded cassettes cover 25.x.
 
 | # | Path | Setup | Pass Criteria |
 |---|------|-------|---------------|
@@ -84,6 +87,18 @@ For **major version bumps**, also run:
 |---|------|-------|---------------|
 | 5 | **Breaking-config negative test** | Apply a `MachineClass` that the previous major accepted but the new major rejects | Validation error names the offending field and points at `docs/upgrading.md`; the error is structured (categorized via `categorizeError`) and surfaces in the `config_invalid` metric bucket |
 | 6 | **Documented migration replay** | Pick the most-disruptive migration step from `docs/upgrading.md` for this version; replay it from a snapshot of N-1 state | Migration completes without manual intervention beyond what the doc states; post-migration state is byte-identical to a clean v(N) install of the same MachineClass |
+
+For the **TrueNAS 27 login change**, also run these paths on a real TrueNAS 27
+system before promotion. The change touches env vars and `internal/client/`, so
+it ships through a pre-release and a soak.
+
+| # | Path | Setup | Pass Criteria |
+|---|------|-------|---------------|
+| 7 | **Login with a username** | Set `TRUENAS_API_USERNAME`; start the provider once with `TRUENAS_AUTH_MECHANISM=plain` and once with `scram` | Both logins succeed and the provider reaches `Healthy=true` in Omni |
+| 8 | **SCRAM channel binding** | Keep `TRUENAS_AUTH_MECHANISM=scram`; connect over `wss://` to the NAS with its own certificate | Login succeeds, and the log has no `TrueNAS login is not bound to the server certificate` warning |
+| 9 | **Login without a username** | Unset `TRUENAS_API_USERNAME`; leave `TRUENAS_AUTH_MECHANISM` at `auto` | Login succeeds, and the log has the `TRUENAS_API_USERNAME is not set` warning |
+| 10 | **Record the TrueNAS 27 cassettes** | Set `TRUENAS_TEST_HOST`, `TRUENAS_TEST_API_KEY`, and `TRUENAS_TEST_API_USERNAME`; set `TRUENAS_TEST_POOL=default` and `TRUENAS_TEST_NETWORK_INTERFACE=vlan100`, because replay compares recorded responses to those names; run `make test-record` | Recordings appear only under `testdata/cassettes/27/`, and `make test` replays them without a failure |
+| 11 | **Under-privileged key** | Run `scripts/verify-api-key-roles` with the key of a user who lacks the write roles | The missing permissions show as `DENIED`, and the "All required permissions present" line does not appear |
 
 Record the outcome of each path in the soak-window tracking issue
 (see [§Open the Soak](#open-the-soak)).
@@ -134,12 +149,12 @@ Body:
 - Soak end (earliest): <UTC ISO8601 = start + duration>
 - Diff: https://github.com/bearbinary/omni-infra-provider-truenas/compare/<last_stable>...vX.Y.Z-rc.N
 - Pre-soak matrix: [link to checklist or paste outcomes]
-- Cohort env: talos-default (TrueNAS SCALE 25.10.1, Omni cloud tenant <name>)
+- Cohort env: talos-default (TrueNAS 27, Omni cloud tenant <name>)
 - Known issues from previous soak: <link or "none">
 
 Promotion blocked until:
 - Soak window elapsed
-- All four matrix paths pass on cohort env
+- All matrix paths that apply to this release pass on cohort env
 - Zero sev-1 events
 - All sev-2 events resolved or moved to known-issues
 ```

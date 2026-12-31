@@ -27,7 +27,7 @@ func TestWSClose_BoundedOnHalfOpenConn(t *testing.T) {
 	m := &controllableMiddleware{}
 	host := startControllable(t, m)
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 
 	if tcp, ok := transport.conn.UnderlyingConn().(*net.TCPConn); ok {
@@ -67,7 +67,7 @@ func TestWSSetReadLimit_RejectsOversizedFrame(t *testing.T) {
 	}
 	host := startControllable(t, m)
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 	defer transport.Close()
 
@@ -231,3 +231,44 @@ var errReadSentinel = readerSentinelError("simulated read failure")
 type readerSentinelError string
 
 func (e readerSentinelError) Error() string { return string(e) }
+
+func uploadClientFor(t *testing.T, uploadLocation string) *Client {
+	t.Helper()
+
+	server := &scramServer{uploadLocation: uploadLocation}
+	cfg, _ := scramConfig(server.serve(t, (*httptest.Server).StartTLS))
+	cfg.LoginMechanism = LoginPlain
+
+	c, err := New(cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = c.Close() })
+
+	return c
+}
+
+func TestUploadFile_ErrorDoesNotRepeatTheKey(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct{ location, shown string }{
+		"body":              {"", "upload failed: status 403: refused Bearer [REDACTED]"},
+		"unusable redirect": {"http://[" + loginTestAPIKey, "failed to parse Location header"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			err := uploadClientFor(t, tc.location).UploadFile(t.Context(), "/mnt/tank/x.iso", strings.NewReader("iso"), 3)
+			require.ErrorContains(t, err, tc.shown)
+			require.NotContains(t, err.Error(), loginTestAPIKey)
+		})
+	}
+}
+
+func TestUploadFile_CancellationStaysRecognizable(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	err := uploadClientFor(t, "").UploadFile(ctx, "/mnt/tank/x.iso", strings.NewReader("iso"), 3)
+	require.ErrorIs(t, err, context.Canceled)
+}

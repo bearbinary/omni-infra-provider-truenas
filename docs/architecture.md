@@ -9,7 +9,7 @@ flowchart TB
     User([User / Platform Admin])
     Omni[Sidero Omni]
     Provider[omni-infra-provider-truenas]
-    TrueNAS[TrueNAS SCALE]
+    TrueNAS[TrueNAS]
     Factory[Talos Image Factory]
     VM[Talos Linux VM]
 
@@ -39,7 +39,7 @@ flowchart LR
 
     subgraph External
         Omni[Sidero Omni]
-        TrueNAS[TrueNAS SCALE]
+        TrueNAS[TrueNAS]
     end
 
     Main --> Client
@@ -59,7 +59,7 @@ The full sequence from MachineRequest to a running, enrolled VM:
 sequenceDiagram
     participant Omni as Sidero Omni
     participant P as Provider
-    participant TN as TrueNAS SCALE
+    participant TN as TrueNAS
     participant IF as Image Factory
 
     Omni->>P: MachineRequest (cpus, memory, disk_size, ...)
@@ -98,7 +98,7 @@ sequenceDiagram
 sequenceDiagram
     participant Omni as Sidero Omni
     participant P as Provider
-    participant TN as TrueNAS SCALE
+    participant TN as TrueNAS
 
     Omni->>P: Machine removal
 
@@ -119,6 +119,26 @@ flowchart TD
 ```
 
 TrueNAS 25.10 (Goldeye) requires authentication on every JSON-RPC call — including local Unix socket connections. The Unix socket transport was removed in v0.14.0 because there is no longer a zero-auth path. When running the container on the TrueNAS host itself, set `TRUENAS_HOST=localhost` and `TRUENAS_INSECURE_SKIP_VERIFY=true`.
+
+### Login
+
+`TRUENAS_API_USERNAME` and `TRUENAS_AUTH_MECHANISM` choose how the provider logs in:
+
+| Username | Mechanism | Login |
+|---|---|---|
+| Set | `auto` (default) | Asks the server which mechanisms it offers. Uses SCRAM when offered, `plain` otherwise. After SCRAM succeeds once in a process, that process never goes back to `plain`. |
+| Set | `plain` | Calls `auth.login_ex` with `API_KEY_PLAIN`, which sends the key over the connection, normally protected by TLS. |
+| Set | `scram` | Uses SCRAM-SHA-512, which does not send the key during login. Requires TrueNAS 27 or later. The login fails if the server does not offer SCRAM. |
+| Not set | `auto` or `plain` | Calls the old `auth.login_with_api_key` and logs a deprecation warning at startup. TrueNAS 27 deprecates this method and TrueNAS 28 removes it. |
+| Not set | `scram` | None. The provider refuses to start, because SCRAM needs a username. |
+
+The provider refuses to start on any other `TRUENAS_AUTH_MECHANISM` value.
+
+With `scram`, or with `auto` after SCRAM has succeeded once, an error answer to the question about mechanisms is a fatal login failure. If the connection drops or times out during that question, the provider treats it as an ordinary connection failure, and the reconnect loop retries it.
+
+The provider binds a SCRAM login to the server's TLS certificate (`tls-server-end-point`) when it can. If it cannot, it logs a warning and continues unbound. There are three such cases: the connection has no TLS, the certificate type has no defined binding (Ed25519, for example), or the server refuses the binding. A connection has no TLS only when `TRUENAS_INSECURE_SKIP_VERIFY=true` and the TLS connection fails, because the provider then falls back to `ws://`. The exception to continuing unbound is `TRUENAS_INSECURE_SKIP_VERIFY=true`, where a refused binding is a fatal login error.
+
+[Security Hardening](hardening.md#6-tls-hygiene) lists what SCRAM does not protect.
 
 ## Startup Health Checks
 

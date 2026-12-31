@@ -1,10 +1,10 @@
 # Getting Started: From NAS to Kubernetes Cluster
 
-A complete walkthrough for setting up Kubernetes on your TrueNAS SCALE server using this provider. No prior Kubernetes experience required.
+A complete walkthrough for setting up Kubernetes on your TrueNAS server using this provider. No prior Kubernetes experience required.
 
 ## Why Kubernetes on Your NAS?
 
-TrueNAS SCALE already runs Docker apps. So why bother with Kubernetes?
+TrueNAS already runs Docker apps. So why bother with Kubernetes?
 
 - **Self-healing** — if an app crashes, Kubernetes restarts it automatically. Docker just leaves it dead unless you manually set up restart policies.
 - **Scaling** — need 3 copies of an app? Change one number. Kubernetes handles the rest.
@@ -36,7 +36,7 @@ This project uses three tools together. Here's what each one does:
 
 | Tool | What It Is | Why You Need It |
 |---|---|---|
-| **[TrueNAS SCALE](https://www.truenas.com/truenas-scale/)** | Your NAS operating system | Runs the VMs that become your Kubernetes nodes |
+| **[TrueNAS](https://www.truenas.com/truenas-scale/)** | Your NAS operating system | Runs the VMs that become your Kubernetes nodes |
 | **[Sidero Omni](https://omni.siderolabs.com/)** | Kubernetes management platform | Creates and manages your cluster — the "brain" |
 | **[Talos Linux](https://www.talos.dev/)** | A minimal OS built only for Kubernetes | Runs inside each VM — boots, joins the cluster, nothing else |
 
@@ -68,7 +68,7 @@ Your TrueNAS server needs enough resources to run both NAS duties and Kubernetes
 
 ### Software Requirements
 
-- **TrueNAS SCALE 25.04+** (Fangtooth) — check your version in the TrueNAS dashboard
+- **TrueNAS 25.04 or later**. TrueNAS 27 is the primary version. Check your version in the TrueNAS dashboard
 - **A web browser** — for both TrueNAS and Omni UIs
 - **A terminal** — for `omnictl` and `kubectl` commands
 
@@ -143,7 +143,7 @@ base64-encoded-key-that-is-very-long...
 
 ### Check Your TrueNAS Version
 
-Log into your TrueNAS web UI. The dashboard shows the version. You need **25.04 or newer** (codename "Fangtooth").
+Log into your TrueNAS web UI. The dashboard shows the version. You need **25.04 or later**.
 
 If you're on an older version, update first: **System > Update**.
 
@@ -193,6 +193,7 @@ services:
       OMNI_SERVICE_ACCOUNT_KEY: "paste-your-key-from-step-1-here"
       TRUENAS_HOST: "localhost"
       TRUENAS_API_KEY: "paste-your-truenas-api-key-here"
+      TRUENAS_API_USERNAME: "omni-provider"
       TRUENAS_INSECURE_SKIP_VERIFY: "true"
       DEFAULT_POOL: "tank"
       DEFAULT_NETWORK_INTERFACE: "br0"
@@ -201,7 +202,8 @@ services:
 4. **Replace the placeholder values:**
    - `OMNI_ENDPOINT` — your Omni URL (from Step 1)
    - `OMNI_SERVICE_ACCOUNT_KEY` — the key you saved in Step 1
-   - `TRUENAS_API_KEY` — create via a dedicated non-root user with scoped roles (see [TrueNAS Setup > API Key](truenas-setup.md#5-api-key)). Do **not** use the `root` user's API key.
+   - `TRUENAS_API_KEY`: create via a dedicated non-root user in `builtin_administrators` (see [TrueNAS Setup > API Key](truenas-setup.md#3-api-key)). Do **not** use the `root` user's API key.
+   - `TRUENAS_API_USERNAME`: the TrueNAS user that owns the key (`omni-provider` if you follow that guide)
    - `DEFAULT_POOL` — your ZFS pool name (from Step 2)
    - `DEFAULT_NETWORK_INTERFACE` — your bridge name (from Step 2)
 
@@ -225,7 +227,8 @@ If you see both lines, the provider is connected and ready.
 | `OMNI_ENDPOINT is required` | Missing or empty Omni URL | Double-check `OMNI_ENDPOINT` in your compose config |
 | `TRUENAS_HOST is required` | Missing or empty TrueNAS host | Set `TRUENAS_HOST: "localhost"` |
 | `TRUENAS_API_KEY is required` | Missing or empty TrueNAS API key | Create one in the TrueNAS UI and paste the token |
-| `TrueNAS API unreachable` | Can't connect to TrueNAS middleware | Verify `TRUENAS_HOST`, `TRUENAS_API_KEY`, and that `TRUENAS_INSECURE_SKIP_VERIFY=true` for localhost |
+| `TrueNAS API unreachable` or `failed to connect via websocket` | Can't connect to TrueNAS middleware | Verify `TRUENAS_HOST`, and that `TRUENAS_INSECURE_SKIP_VERIFY=true` for localhost |
+| `TrueNAS rejected the login` or `TrueNAS login failed` | TrueNAS is reachable, but the login did not succeed | The message names the cause. See [login failures](troubleshooting.md#truenas-rejected-the-login-or-truenas-login-failed) |
 | `pool "X" not found` | Wrong pool name | Check your pool name in **TrueNAS > Storage** — it's case-sensitive |
 | `network interface target "X" not found` | Bridge doesn't exist or name is wrong | Check your bridge name in **TrueNAS > Network > Interfaces** |
 
@@ -561,7 +564,7 @@ No. Talos Linux has no SSH, no shell, and no package manager by design. You mana
 The VMs will stop when TrueNAS shuts down and restart when it comes back. The provider auto-recovers and reconnects to Omni. Your Kubernetes workloads will restart automatically (Kubernetes handles this).
 
 ### Can I run this on TrueNAS CORE (FreeBSD)?
-No. This requires TrueNAS **SCALE** (Linux-based) version 25.04 or newer. TrueNAS CORE is not supported.
+No. This requires the Linux-based TrueNAS, version 25.04 or later. TrueNAS CORE is not supported.
 
 ### What's the difference between control plane and worker nodes?
 - **Control plane**: Runs the Kubernetes "brain" — the API server, scheduler, and etcd database. Needs minimal resources (2 CPU, 2 GB RAM, 20 GB disk) for a *raw* homelab cluster. **If you plan to run Crossplane, bump to 4 CPU / 4 GB RAM** (same goes for Rancher/Fleet, Argo with many ApplicationSets, Prometheus Operator at full mesh-monitoring scale). You need at least 1 CP, ideally 3 for high availability. Bump further once you install service meshes or start running > ~10 nodes — see the [Control Plane Sizing Guide](sizing.md) for concrete triggers and numbers.

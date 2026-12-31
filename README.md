@@ -1,4 +1,4 @@
-<!-- omni-infra-provider-truenas — TrueNAS SCALE infrastructure provider for Sidero Omni -->
+<!-- omni-infra-provider-truenas : TrueNAS infrastructure provider for Sidero Omni -->
 <!-- SPDX-License-Identifier: MIT -->
 <!-- keywords: truenas, omni, talos, kubernetes, infrastructure-provider, vm, zfs, json-rpc -->
 <!-- category: infrastructure, kubernetes, virtualization -->
@@ -11,7 +11,7 @@
 <br />
 <br />
 
-**Automatically provision and manage Talos Linux VMs on TrueNAS SCALE through [Sidero Omni](https://omni.siderolabs.com/).**
+**Automatically provision and manage Talos Linux VMs on TrueNAS through [Sidero Omni](https://omni.siderolabs.com/).**
 
 [![CI](https://github.com/bearbinary/omni-infra-provider-truenas/actions/workflows/ci.yaml/badge.svg)](https://github.com/bearbinary/omni-infra-provider-truenas/actions/workflows/ci.yaml)
 [![Release](https://github.com/bearbinary/omni-infra-provider-truenas/actions/workflows/release.yaml/badge.svg)](https://github.com/bearbinary/omni-infra-provider-truenas/actions/workflows/release.yaml)
@@ -37,7 +37,7 @@
 <br />
 
 > [!IMPORTANT]
-> **Requires TrueNAS SCALE 25.04+ (Fangtooth).** This provider uses the JSON-RPC 2.0 API exclusively. The legacy REST v2.0 API is **not supported**.
+> **Requires TrueNAS 25.04 or later.** TrueNAS 27 is the primary version. This provider uses the JSON-RPC 2.0 API exclusively. The legacy REST v2.0 API is **not supported**.
 
 > **New to Kubernetes?** Start with the [Getting Started guide](docs/getting-started.md) — a step-by-step tutorial from NAS to running cluster, no prior experience required.
 
@@ -47,7 +47,7 @@
 
 ## Overview
 
-**What is omni-infra-provider-truenas?** It is an open-source infrastructure provider that automatically provisions and manages Talos Linux virtual machines on TrueNAS SCALE through [Sidero Omni](https://omni.siderolabs.com/) — turning your NAS into a fully automated Kubernetes platform. It bridges Omni and [TrueNAS SCALE](https://www.truenas.com/truenas-scale/), enabling fully automated Kubernetes cluster provisioning on your own hardware. When Omni requests a machine, this provider creates a Talos Linux VM on TrueNAS — complete with ZFS-backed storage, network configuration, and automatic Omni enrollment.
+**What is omni-infra-provider-truenas?** It is an open-source infrastructure provider that automatically provisions and manages Talos Linux virtual machines on TrueNAS through [Sidero Omni](https://omni.siderolabs.com/), turning your NAS into a fully automated Kubernetes platform. It bridges Omni and [TrueNAS](https://www.truenas.com/truenas-scale/), enabling fully automated Kubernetes cluster provisioning on your own hardware. When Omni requests a machine, this provider creates a Talos Linux VM on TrueNAS, complete with ZFS-backed storage, network configuration, and automatic Omni enrollment.
 
 ### Key Features
 
@@ -69,7 +69,7 @@
 flowchart TD
     A[User scales cluster] -->|MachineRequest| B[Sidero Omni]
     B -->|MachineRequest| C[omni-infra-provider-truenas]
-    C -->|JSON-RPC 2.0| D[TrueNAS SCALE]
+    C -->|JSON-RPC 2.0| D[TrueNAS]
     D --> E[VM + zvol created]
     E -->|SideroLink · WireGuard| F[Joins Omni cluster]
 ```
@@ -90,7 +90,7 @@ This provider communicates with TrueNAS via **JSON-RPC 2.0 over WebSocket** — 
 
 All deployments require `TRUENAS_HOST` and `TRUENAS_API_KEY`. TrueNAS 25.10 removed implicit authentication on the Unix socket, so an API key is required whether the provider runs on the TrueNAS host or elsewhere.
 
-> The legacy REST v2.0 API (`/api/v2.0/`) is **not supported**. TrueNAS deprecated it in 25.04 and will remove it in 26.x.
+> The legacy REST v2.0 API (`/api/v2.0/`) is **not supported**. TrueNAS deprecated it in 25.04 and removed it in 27.
 
 ---
 
@@ -98,7 +98,7 @@ All deployments require `TRUENAS_HOST` and `TRUENAS_API_KEY`. TrueNAS 25.10 remo
 
 ### Prerequisites
 
-1. **TrueNAS SCALE 25.04+** — the JSON-RPC 2.0 API is required
+1. **TrueNAS 25.04 or later**, because the provider requires the JSON-RPC 2.0 API. TrueNAS 27 is the primary version.
 2. **Omni instance** with an infrastructure provider service account
 3. **ZFS pool** with available space
 4. **Network interface** for VM traffic — a bridge (e.g., `br0`), VLAN (e.g., `vlan100`), or physical NIC
@@ -112,7 +112,7 @@ omnictl serviceaccount create --role=InfraProvider infra-provider:truenas
 
 ### Option 1: Docker Compose on TrueNAS (Recommended)
 
-Run the container directly on your TrueNAS host via **Apps > Discover > Install via YAML**. Create an API key first — see [TrueNAS Setup > API Key](docs/truenas-setup.md#5-api-key) for the recommended scoped-role setup (dedicated non-root user, minimum 11 roles). Do **not** use the `root` user's API key.
+Run the container directly on your TrueNAS host via **Apps > Discover > Install via YAML**. Create an API key first. See [TrueNAS Setup > API Key](docs/truenas-setup.md#3-api-key) for the recommended dedicated non-root user in `builtin_administrators`. Do **not** use the `root` user's API key.
 
 **Available image tags:**
 
@@ -138,6 +138,7 @@ services:
       OMNI_SERVICE_ACCOUNT_KEY: "<your-key>"
       TRUENAS_HOST: "localhost"
       TRUENAS_API_KEY: "<your-truenas-api-key>"
+      TRUENAS_API_USERNAME: "omni-provider"
       TRUENAS_INSECURE_SKIP_VERIFY: "true"
       DEFAULT_POOL: "default"
       DEFAULT_NETWORK_INTERFACE: "br0"
@@ -150,6 +151,7 @@ helm install omni-infra-provider deploy/helm/omni-infra-provider-truenas \
   --namespace omni-infra-provider --create-namespace \
   --set omniEndpoint="https://omni.example.com" \
   --set truenasHost="truenas.local" \
+  --set truenasApiUsername="omni-provider" \
   --set secrets.omniServiceAccountKey="<your-key>" \
   --set secrets.truenasApiKey="<your-api-key>" \
   --set defaults.pool="default"
@@ -163,7 +165,7 @@ For running on a separate host via WebSocket:
 
 ```bash
 cp .env.example .env
-# Fill in OMNI_ENDPOINT, OMNI_SERVICE_ACCOUNT_KEY, TRUENAS_HOST, TRUENAS_API_KEY
+# Fill in OMNI_ENDPOINT, OMNI_SERVICE_ACCOUNT_KEY, TRUENAS_HOST, TRUENAS_API_KEY, TRUENAS_API_USERNAME
 docker compose -f deploy/docker-compose.yaml up -d
 ```
 
@@ -184,8 +186,10 @@ All configuration is via environment variables. A `.env` file is loaded automati
 
 | Variable | Default | Description |
 |---|---|---|
-| `TRUENAS_HOST` | — | **Required.** TrueNAS hostname or IP (e.g., `truenas.local`, or `localhost` when running the container on the TrueNAS host itself) |
-| `TRUENAS_API_KEY` | — | **Required.** TrueNAS API key — create a dedicated non-root user with scoped roles ([setup](docs/truenas-setup.md#5-api-key)). Do not use the `root` user's key. |
+| `TRUENAS_HOST` | none | **Required.** TrueNAS hostname or IP (e.g., `truenas.local`, or `localhost` when running the container on the TrueNAS host itself) |
+| `TRUENAS_API_KEY` | none | **Required.** TrueNAS API key from a dedicated non-root user in `builtin_administrators` ([setup](docs/truenas-setup.md#3-api-key)). Do not use the `root` user's key. |
+| `TRUENAS_API_USERNAME` | none | TrueNAS account that owns `TRUENAS_API_KEY`. Optional now, required from TrueNAS 28. Set it now: without it, the provider uses a login method that TrueNAS 27 deprecates, and logs a warning at startup. |
+| `TRUENAS_AUTH_MECHANISM` | `auto` | Login mechanism: `auto`, `plain`, or `scram`. `scram` requires TrueNAS 27 or later and `TRUENAS_API_USERNAME`. The provider refuses to start on any other value, or on `scram` without a username. See [Architecture > Login](docs/architecture.md#login). |
 | `TRUENAS_INSECURE_SKIP_VERIFY` | `false` | Skip TLS verification for self-signed certs |
 
 ### Provider Defaults
@@ -208,7 +212,7 @@ All configuration is via environment variables. A `.env` file is loaded automati
 |---|---|---|
 | `PROVIDER_ID` | `truenas` | Provider ID registered with Omni |
 | `PROVIDER_NAME` | `TrueNAS` | Display name in Omni UI |
-| `PROVIDER_DESCRIPTION` | `TrueNAS SCALE infrastructure provider` | Description in Omni UI |
+| `PROVIDER_DESCRIPTION` | `TrueNAS infrastructure provider` | Description in Omni UI |
 | `OMNI_INSECURE_SKIP_VERIFY` | `false` | Skip TLS verification for Omni connection |
 
 ### Singleton Enforcement (Optional)
@@ -563,7 +567,7 @@ make image              # Build Docker image
 make generate           # Regenerate protobuf from specs.proto
 ```
 
-Integration and E2E tests require a real TrueNAS SCALE instance. See [`docs/testing.md`](docs/testing.md) for setup instructions.
+Integration and E2E tests require a real TrueNAS instance. See [`docs/testing.md`](docs/testing.md) for setup instructions.
 
 For detailed system design, see [`docs/architecture.md`](docs/architecture.md). For networking (bridges, DHCP, MetalLB, VIP, UniFi), see [`docs/networking.md`](docs/networking.md). For persistent storage (Longhorn setup), see [`docs/storage.md`](docs/storage.md). For common issues, see [`docs/troubleshooting.md`](docs/troubleshooting.md). For version upgrades, see [`docs/upgrading.md`](docs/upgrading.md).
 
@@ -630,7 +634,7 @@ For more questions, see the [Getting Started FAQ](docs/getting-started.md#faq).
 
 - [Sidero Omni](https://github.com/siderolabs/omni) — SaaS Kubernetes management platform
 - [Talos Linux](https://github.com/siderolabs/talos) — Immutable Kubernetes OS
-- [TrueNAS SCALE](https://github.com/truenas/middleware) — Open-source storage and virtualization platform
+- [TrueNAS](https://github.com/truenas/middleware): Open-source storage and virtualization platform
 
 ---
 

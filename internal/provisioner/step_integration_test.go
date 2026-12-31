@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +17,7 @@ import (
 	"github.com/bearbinary/omni-infra-provider-truenas/api/specs"
 	"github.com/bearbinary/omni-infra-provider-truenas/internal/client"
 	"github.com/bearbinary/omni-infra-provider-truenas/internal/resources"
+	"github.com/bearbinary/omni-infra-provider-truenas/internal/testutil"
 )
 
 func init() {
@@ -25,15 +25,6 @@ func init() {
 		_ = godotenv.Load("../../.env")
 		_ = godotenv.Load("../../.env.test")
 	}
-}
-
-// stepCassettePath returns the cassette file path for the current test.
-func stepCassettePath(t *testing.T) string {
-	t.Helper()
-
-	name := strings.ReplaceAll(t.Name(), "/", "__")
-
-	return filepath.Join("testdata", "cassettes", name+".json")
 }
 
 // stepTestClient returns a client in live, record, or replay mode.
@@ -44,8 +35,14 @@ func stepTestClient(t *testing.T) *client.Client {
 	apiKey := os.Getenv("TRUENAS_TEST_API_KEY")
 
 	if host != "" && apiKey != "" {
+		username := os.Getenv("TRUENAS_TEST_API_USERNAME")
+		if username == "" && os.Getenv("RECORD_CASSETTES") != "" {
+			t.Fatal("TRUENAS_TEST_API_USERNAME must be set to record cassettes")
+		}
+
 		c, err := client.New(client.Config{
 			Host:               host,
+			Username:           username,
 			APIKey:             apiKey,
 			InsecureSkipVerify: true,
 		})
@@ -56,7 +53,11 @@ func stepTestClient(t *testing.T) *client.Client {
 			client.ReplaceTransport(c, rec)
 
 			t.Cleanup(func() {
-				path := stepCassettePath(t)
+				if t.Failed() || t.Skipped() {
+					return
+				}
+
+				path := filepath.Join(testutil.CassetteDir27, testutil.CassetteName(t))
 				if err := rec.Save(path); err != nil {
 					t.Errorf("failed to save cassette: %v", err)
 				} else {
@@ -71,7 +72,7 @@ func stepTestClient(t *testing.T) *client.Client {
 	}
 
 	// Replay mode
-	path := stepCassettePath(t)
+	path := filepath.Join(testutil.ReplayDir(t), testutil.CassetteName(t))
 	if _, err := os.Stat(path); err == nil {
 		replay := client.NewReplayTransport(t, path)
 		c := client.NewReplayClient(replay)
@@ -82,7 +83,7 @@ func stepTestClient(t *testing.T) *client.Client {
 	}
 
 	if os.Getenv("CI_REQUIRE_CASSETTES") != "" {
-		t.Fatalf("cassette missing and CI_REQUIRE_CASSETTES is set: %s — re-record with `make test-record` or delete the test", path)
+		t.Fatalf("frozen cassette missing and CI_REQUIRE_CASSETTES is set: %s; restore the file or delete the test (`make test-record` writes only TrueNAS 27 recordings)", path)
 	}
 
 	t.Skip("no TrueNAS connection and no cassette at " + path)

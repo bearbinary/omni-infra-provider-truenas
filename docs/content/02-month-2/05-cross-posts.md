@@ -21,7 +21,7 @@ I ran k3s and Talos in parallel on my TrueNAS for 6 months. Here's the honest co
 
 **Body**:
 
-When TrueNAS shipped 25.04 without K3s, I tried both paths back: manual k3s in a TrueNAS VM, and Talos + Sidero Omni. Ran them side by side for 6 months specifically to compare them. Here's where I land.
+TrueNAS has shipped without built-in Kubernetes since 25.04, so I tried both paths back: manual k3s in a TrueNAS VM, and Talos + Sidero Omni. Ran them side by side for 6 months specifically to compare them. Here's where I land.
 
 **Talos wins on day-2 ops.** Omni handles upgrades through a UI. No SSH-ing into nodes at 11pm. Replace-don't-fix changes how you operate clusters — configuration drift stops being a phrase you use.
 
@@ -91,11 +91,11 @@ The provider that makes the TrueNAS Talos path work: https://github.com/bearbina
 #### r/truenas
 
 **Title**:
-For anyone who lost K3s in 25.04 and is choosing what to rebuild with — k3s-in-VM vs Talos + Omni, honest comparison after 6 months
+Lost K3s to TrueNAS 25.04 or later and choosing what to rebuild with? k3s-in-VM vs Talos + Omni, an honest comparison from running both for 6 months
 
 **Body**:
 
-Two real options on TrueNAS in 2026 (the built-in catalog Kubernetes is gone, the new Docker apps aren't Kubernetes):
+Two real options on TrueNAS today (the built-in catalog Kubernetes is gone, the new Docker apps aren't Kubernetes):
 
 1. Manual k3s in a TrueNAS VM (DIY path)
 2. Talos + Sidero Omni via the [open-source provider I maintain](https://github.com/bearbinary/omni-infra-provider-truenas)

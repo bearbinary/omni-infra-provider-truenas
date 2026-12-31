@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-`omni-infra-provider-truenas` is a TrueNAS SCALE infrastructure provider for the Sidero Labs Omni platform, developed by Bear Binary. Licensed under MIT. It manages Talos Linux VMs on TrueNAS SCALE via the JSON-RPC 2.0 API.
+`omni-infra-provider-truenas` is a TrueNAS infrastructure provider for the Sidero Labs Omni platform, developed by Bear Binary. Licensed under MIT. It manages Talos Linux VMs on TrueNAS via the JSON-RPC 2.0 API.
 
-**Requires TrueNAS SCALE 25.04+ (Fangtooth).** The legacy REST v2.0 API is NOT supported.
+**Requires TrueNAS 25.04 or later.** TrueNAS 27 is the primary version. The legacy REST v2.0 API is NOT supported.
 
 ## Prerequisites
 
@@ -40,7 +40,7 @@ Uses the standard Omni VM provider pattern with `infra.NewProvider()` + `provisi
 - **Provider metadata**: `internal/resources/meta/meta.go` — `ProviderID = "truenas"`
 
 ### Transport
-WebSocket (`wss://<host>/websocket`) — JSON-RPC 2.0 with API key auth. Required in all deployments. TrueNAS 25.10 removed implicit Unix socket authentication, so the socket transport was dropped in v0.14.0.
+WebSocket (`wss://<host>/websocket`): JSON-RPC 2.0 with API key auth. Required in all deployments. TrueNAS 25.10 removed implicit Unix socket authentication, so the socket transport was dropped in v0.14.0. With `TRUENAS_API_USERNAME` set, login uses `auth.login_ex`: SCRAM-SHA-512 or `API_KEY_PLAIN`, chosen by `TRUENAS_AUTH_MECHANISM` (`auto`, `plain`, `scram`). Without it, login uses `auth.login_with_api_key`, which TrueNAS 27 deprecates and 28 removes.
 
 ### Key SDK packages
 - `github.com/siderolabs/omni/client/pkg/infra` — Provider registration and lifecycle
@@ -54,7 +54,7 @@ WebSocket (`wss://<host>/websocket`) — JSON-RPC 2.0 with API key auth. Require
 4. `healthCheck` — Verify VM still exists on TrueNAS; reset state for re-provision if deleted externally.
 
 ### Configuration
-All via environment variables (`.env` file loaded automatically). Key ones: `OMNI_ENDPOINT`, `OMNI_SERVICE_ACCOUNT_KEY`, `TRUENAS_HOST` (remote only), `TRUENAS_API_KEY` (remote only), `DEFAULT_POOL`, `DEFAULT_NETWORK_INTERFACE`. See `.env.example`.
+All via environment variables (`.env` file loaded automatically). Key ones: `OMNI_ENDPOINT`, `OMNI_SERVICE_ACCOUNT_KEY`, `TRUENAS_HOST`, `TRUENAS_API_KEY`, `TRUENAS_API_USERNAME`, `TRUENAS_AUTH_MECHANISM`, `DEFAULT_POOL`, `DEFAULT_NETWORK_INTERFACE`. See `.env.example`.
 
 ## Documentation Map
 

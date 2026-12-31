@@ -2,12 +2,14 @@ package autoscaler
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	truenasclient "github.com/bearbinary/omni-infra-provider-truenas/internal/client"
+	"github.com/bearbinary/omni-infra-provider-truenas/internal/testutil"
 )
 
 // TestCapacityGate_Cassette_Allows exercises the
@@ -18,12 +20,12 @@ import (
 // logic without pinning the wire format — if TrueNAS changes the
 // response shape in a future upgrade, this cassette-based test
 // breaks first, and the cassette-age gate (internal/client/cassette_age_test.go)
-// will flag staleness after 90 days so operators refresh against a
-// live host.
+// will flag staleness of a TrueNAS 27 cassette after 90 days so operators
+// refresh against a live host.
 func TestCapacityGate_Cassette_Allows(t *testing.T) {
 	t.Parallel()
 
-	replay := truenasclient.NewReplayTransport(t, "testdata/cassettes/TestCapacityGate_PoolFree.json")
+	replay := truenasclient.NewReplayTransport(t, filepath.Join(testutil.ReplayDir(t), "TestCapacityGate_PoolFree.json"))
 	client := truenasclient.NewReplayClient(replay)
 
 	t.Cleanup(func() {
@@ -51,7 +53,7 @@ func TestCapacityGate_Cassette_Allows(t *testing.T) {
 func TestCapacityGate_Cassette_Denies(t *testing.T) {
 	t.Parallel()
 
-	replay := truenasclient.NewReplayTransport(t, "testdata/cassettes/TestCapacityGate_PoolFree.json")
+	replay := truenasclient.NewReplayTransport(t, filepath.Join(testutil.ReplayDir(t), "TestCapacityGate_PoolFree.json"))
 	client := truenasclient.NewReplayClient(replay)
 
 	t.Cleanup(func() {

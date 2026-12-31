@@ -27,7 +27,7 @@ graph TB
         fw[pfSense / OPNsense / UniFi]
     end
 
-    subgraph TrueNAS SCALE
+    subgraph TrueNAS
         subgraph "Internal Network (vlan100 — 192.168.100.0/24)"
             cp1[Control Plane 1<br/>192.168.100.50]
             cp2[Control Plane 2<br/>192.168.100.51]

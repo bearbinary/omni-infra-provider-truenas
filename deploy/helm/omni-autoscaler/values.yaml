@@ -47,6 +47,10 @@ omni:
 truenas:
   host: ""
   apiKey: ""
+  # TrueNAS account that owns the API key. Optional now, required on TrueNAS 28.
+  apiUsername: ""
+  # Login mechanism: auto (default), plain or scram. scram needs TrueNAS 27 or later and a username.
+  authMechanism: "auto"
   insecureSkipVerify: false
   # Default pool used when a MachineClass doesn't set the
   # bearbinary.com/autoscale-pool annotation. Should match the

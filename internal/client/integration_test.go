@@ -12,6 +12,8 @@ import (
 	"github.com/joho/godotenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/bearbinary/omni-infra-provider-truenas/internal/testutil"
 )
 
 func init() {
@@ -25,15 +27,6 @@ func init() {
 	}
 }
 
-// cassettePath returns the cassette file path for the current test.
-func cassettePath(t *testing.T) string {
-	t.Helper()
-
-	name := strings.ReplaceAll(t.Name(), "/", "__")
-
-	return filepath.Join("testdata", "cassettes", name+".json")
-}
-
 // isReplayMode returns true when running from recorded cassettes (no live TrueNAS).
 func isReplayMode() bool {
 	return os.Getenv("TRUENAS_TEST_HOST") == "" && os.Getenv("TRUENAS_TEST_SOCKET") == ""
@@ -41,7 +34,7 @@ func isReplayMode() bool {
 
 // testClient returns a Client in one of three modes:
 //   - Live: TRUENAS_TEST_HOST set — connects to real TrueNAS
-//   - Record: TRUENAS_TEST_HOST + RECORD_CASSETTES set — connects to real TrueNAS, records cassette
+//   - Record: TRUENAS_TEST_HOST + TRUENAS_TEST_API_USERNAME + RECORD_CASSETTES set, connects to real TrueNAS, records cassette
 //   - Replay: neither set, cassette exists — replays from recorded cassette
 func testClient(t *testing.T) *Client {
 	t.Helper()
@@ -51,8 +44,14 @@ func testClient(t *testing.T) *Client {
 
 	// Live or Record mode
 	if host != "" {
+		username := os.Getenv("TRUENAS_TEST_API_USERNAME")
+		if username == "" && os.Getenv("RECORD_CASSETTES") != "" {
+			t.Fatal("TRUENAS_TEST_API_USERNAME must be set to record cassettes")
+		}
+
 		c, err := New(Config{
 			Host:               host,
+			Username:           username,
 			APIKey:             apiKey,
 			InsecureSkipVerify: true,
 		})
@@ -65,7 +64,11 @@ func testClient(t *testing.T) *Client {
 			c.transport = rec
 
 			t.Cleanup(func() {
-				path := cassettePath(t)
+				if t.Failed() || t.Skipped() {
+					return
+				}
+
+				path := filepath.Join(testutil.CassetteDir27, testutil.CassetteName(t))
 				if err := rec.Save(path); err != nil {
 					t.Errorf("failed to save cassette: %v", err)
 				} else {
@@ -80,7 +83,7 @@ func testClient(t *testing.T) *Client {
 	}
 
 	// Replay mode
-	path := cassettePath(t)
+	path := filepath.Join(testutil.ReplayDir(t), testutil.CassetteName(t))
 	if _, err := os.Stat(path); err == nil {
 		replay := NewReplayTransport(t, path)
 		c := newClient(replay, defaultMaxConcurrentCalls)
@@ -94,7 +97,7 @@ func testClient(t *testing.T) *Client {
 	// failure. Set it in CI so a deleted/missing cassette can't silently
 	// turn an integration test into a green run. Local dev still skips.
 	if os.Getenv("CI_REQUIRE_CASSETTES") != "" {
-		t.Fatalf("cassette missing and CI_REQUIRE_CASSETTES is set: %s — re-record with `make test-record` or delete the test", path)
+		t.Fatalf("frozen cassette missing and CI_REQUIRE_CASSETTES is set: %s; restore the file or delete the test (`make test-record` writes only TrueNAS 27 recordings)", path)
 	}
 
 	t.Skip("no TrueNAS connection and no cassette at " + path)
@@ -103,7 +106,7 @@ func testClient(t *testing.T) *Client {
 }
 
 // testPool returns the ZFS pool name to use for tests.
-// In replay mode, returns "default" to match the pool name in recorded cassettes.
+// In replay mode, returns "default", the pool on the NAS both cassette sets come from.
 func testPool(t *testing.T) string {
 	t.Helper()
 
@@ -116,9 +119,8 @@ func testPool(t *testing.T) string {
 }
 
 // testNetworkInterface returns the NIC attach target to use for tests.
-// In replay mode, returns "vlan100" — the interface the committed cassettes
-// were recorded against. If you re-record cassettes from a box without
-// vlan100, update this default to match your cassette fixtures.
+// In replay mode, returns "vlan100", the interface on the NAS both cassette
+// sets come from.
 func testNetworkInterface(t *testing.T) string {
 	t.Helper()
 

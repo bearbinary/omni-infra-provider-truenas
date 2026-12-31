@@ -113,7 +113,7 @@ func TestWS_PendingMapCleanupOnCtxCancel(t *testing.T) {
 	}
 	host := startControllable(t, m)
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 	defer transport.Close()
 
@@ -156,7 +156,7 @@ func TestWS_ReaderGoroutineExitsOnClose(t *testing.T) {
 	m := &controllableMiddleware{}
 	host := startControllable(t, m)
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 
 	// Snapshot the readerDone before Close so we can observe it close.
@@ -214,7 +214,7 @@ func TestWS_ReaderFailsAllPendingOnConnDrop(t *testing.T) {
 	}
 	host := startControllable(t, m)
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 	defer transport.Close()
 
@@ -273,7 +273,7 @@ func TestWS_CtxDeadlineBeatsDefaultTimeout(t *testing.T) {
 	}
 	host := startControllable(t, m)
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 	defer transport.Close()
 
@@ -318,7 +318,7 @@ func TestWS_OrphanResponseDoesNotPanic(t *testing.T) {
 	}
 	host := startControllable(t, m)
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 	defer transport.Close()
 
@@ -338,7 +338,7 @@ func TestWS_ConcurrentCallRaceStress(t *testing.T) {
 	m := &controllableMiddleware{}
 	host := startControllable(t, m)
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 	defer transport.Close()
 
@@ -477,7 +477,7 @@ func TestWS_CloseDuringReconnectDoesNotBlockPastGrace(t *testing.T) {
 
 	host := strings.TrimPrefix(server.URL, "http://")
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 
 	// Fire a call that triggers reconnect. It runs in a goroutine so we
@@ -547,7 +547,7 @@ func TestWS_CallAfterCloseReturnsErrTransportClosed(t *testing.T) {
 	m := &controllableMiddleware{}
 	host := startControllable(t, m)
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 
 	require.NoError(t, transport.Close())
@@ -567,7 +567,7 @@ func TestWS_UploadFileAfterCloseReturnsErrTransportClosed(t *testing.T) {
 	m := &controllableMiddleware{}
 	host := startControllable(t, m)
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 
 	require.NoError(t, transport.Close())
@@ -605,7 +605,7 @@ func TestWS_CloseDoesNotRaceWithConcurrentUploads(t *testing.T) {
 
 	host := strings.TrimPrefix(server.URL, "https://")
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 
 	var wg sync.WaitGroup
@@ -678,7 +678,7 @@ func TestWS_CloseDoesNotRaceWithConcurrentCalls(t *testing.T) {
 	m := &controllableMiddleware{}
 	host := startControllable(t, m)
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 
 	var wg sync.WaitGroup
@@ -740,7 +740,7 @@ func TestWS_CloseIsIdempotent(t *testing.T) {
 	m := &controllableMiddleware{}
 	host := startControllable(t, m)
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 
 	require.NoError(t, transport.Close(), "first Close")
@@ -777,7 +777,7 @@ func TestWS_ConcurrentCloseAllWaitForDrain(t *testing.T) {
 	}
 	host := startControllable(t, m)
 
-	transport, err := newWSTransport(host, NewSecretString("test-key"), true)
+	transport, err := newWSTransport(Config{Host: host, APIKey: "test-key", InsecureSkipVerify: true})
 	require.NoError(t, err)
 
 	// Start N slow calls that will block until release.

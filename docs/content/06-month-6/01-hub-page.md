@@ -1,14 +1,14 @@
 ---
 title: "Self-hosted Kubernetes on TrueNAS SCALE: the complete guide"
 published: false
-description: "The canonical hub for running Kubernetes on TrueNAS via Talos + Omni. Every step, every decision, every gotcha — interlinked. Updated 2026."
+description: "The canonical hub for running Kubernetes on TrueNAS via Talos + Omni. Every step, every decision, every gotcha, interlinked."
 tags: kubernetes, truenas, talos, homelab
 cover_image: ""
 canonical_url: ""
 series: "Self-hosted Kubernetes on TrueNAS"
 ---
 
-**TL;DR — This is the complete guide for running Kubernetes on a TrueNAS SCALE 25.04+ box using Talos Linux VMs managed by Sidero Omni. It interlinks every post in the series — install, sizing, storage, networking, upgrades, comparisons, the failure modes — so you can navigate to whatever you need without re-reading the whole thing. Bookmark this page.**
+**TL;DR: This is the complete guide for running Kubernetes on a TrueNAS 27 box (25.04+ supported) using Talos Linux VMs managed by Sidero Omni. It interlinks every post in the series (install, sizing, storage, networking, upgrades, comparisons, the failure modes) so you can navigate to whatever you need without re-reading the whole thing. Bookmark this page.**
 
 I'm Zac Clifton. I maintain [`omni-infra-provider-truenas`](https://github.com/bearbinary/omni-infra-provider-truenas) and daily-drive this exact stack at home. This page is the canonical entry point for everything I've written about it.
 
@@ -35,7 +35,7 @@ flowchart TB
     subgraph Cloud[Sidero Omni cloud / self-hosted]
         Omni[Sidero Omni]
     end
-    subgraph NAS[Your TrueNAS SCALE box]
+    subgraph NAS[Your TrueNAS box]
         Provider[omni-infra-provider-truenas]
         VM1[Talos VM - CP]
         VM2[Talos VM - worker]
@@ -54,7 +54,7 @@ flowchart TB
 
 Three components:
 
-- **[TrueNAS SCALE 25.04+](https://www.truenas.com/truenas-scale/)** — hosts the VMs, provides ZFS storage
+- **[TrueNAS 27](https://www.truenas.com/truenas-scale/)** (25.04+ supported): hosts the VMs, provides ZFS storage
 - **[Sidero Omni](https://omni.siderolabs.com/)** — manages the Kubernetes cluster (free tier covers homelab use)
 - **[Talos Linux](https://www.talos.dev/)** — the immutable OS each VM boots into
 
@@ -84,7 +84,7 @@ Origin context (why this path even exists):
 
 If you're not sure whether this is the right approach, read the honest comparisons:
 
-→ **[Talos + Omni on TrueNAS vs k3s in a TrueNAS VM](https://dev.to/cliftonz/<talos-vs-k3s-slug>)** — the two real Kubernetes paths on TrueNAS in 2026, named honestly. ([Video version](#))
+→ **[Talos + Omni on TrueNAS vs k3s in a TrueNAS VM](https://dev.to/cliftonz/<talos-vs-k3s-slug>)**: the two real Kubernetes paths on TrueNAS today, named honestly. ([Video version](#))
 
 → **[Running Kubernetes on TrueNAS vs Proxmox](https://dev.to/cliftonz/<truenas-vs-proxmox-slug>)** — when each architecture wins, 8 tradeoff axes. ([Video version](#))
 
@@ -216,7 +216,7 @@ The contribution model is **issues-only** — no PRs accepted on the main repo (
 
 ## 9. About the project
 
-`omni-infra-provider-truenas` is an open-source Omni infrastructure provider for TrueNAS SCALE. It's MIT licensed, maintained by [Bear Binary](#) (which is me), and shipped under an issues-only contribution model. Current version: [v0.X.Y]. Available on:
+`omni-infra-provider-truenas` is an open-source Omni infrastructure provider for TrueNAS. It's MIT licensed, maintained by [Bear Binary](#) (which is me), and shipped under an issues-only contribution model. Current version: [v0.X.Y]. Available on:
 
 - The TrueNAS apps community catalog (one-click install)
 - GHCR: `ghcr.io/bearbinary/omni-infra-provider-truenas`

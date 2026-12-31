@@ -8,7 +8,7 @@ This file feeds the marketing skills (content-strategy, copywriting, social, ad-
 
 **Maintainer**: Zac Clifton — infrastructure engineer. Solo author of this project. Operates as **Bear Binary** for repo / org branding, but the marketing goal is to grow **Zac's personal brand**, with Bear Binary as the shop he ships under.
 
-**Authority position**: pragmatic, opinionated builder of self-hosted Kubernetes infrastructure. Lives in the Talos / Omni / TrueNAS SCALE / ZFS world. Daily-drives the stack he writes about (TrueNAS SCALE 25.10.1 + Omni cloud).
+**Authority position**: pragmatic, opinionated builder of self-hosted Kubernetes infrastructure. Lives in the Talos / Omni / TrueNAS / ZFS world. Daily-drives the stack he writes about (TrueNAS 27 + Omni cloud).
 
 **Voice**: technical, direct, honest, no hype. Names tradeoffs. Doesn't pretend hobby gear is enterprise. Comfortable writing build-in-public devlogs that admit failure.
 
@@ -24,16 +24,16 @@ This file feeds the marketing skills (content-strategy, copywriting, social, ad-
 ## Product
 
 **Name**: `omni-infra-provider-truenas`
-**One-liner**: open-source Omni provider that turns a TrueNAS SCALE 25.04+ box into a Talos Linux VM fleet — managed Kubernetes on the NAS you already own.
+**One-liner**: open-source Omni provider that turns a TrueNAS 27 box (25.04+ supported) into a Talos Linux VM fleet: managed Kubernetes on the NAS you already own.
 **License**: MIT. **Repo**: GitHub (Bear Binary org). **Distribution**: TrueNAS apps community catalog (`truenas/apps` → `ix-dev/community/`).
 **Tech**: Go 1.26+, JSON-RPC 2.0 over WebSocket, COSI resources, Sidero Labs Omni SDK.
-**Current version**: v0.16.1 line (as of 2026-05).
+**Current version**: v0.16.2 (as of 2026-12).
 
 ---
 
 ## ICP
 
-**Primary**: Homelab + small-team Kubernetes operators who already own a TrueNAS SCALE 25.04+ box, want managed Talos via Sidero Omni, and don't want a second hypervisor (Proxmox/ESXi) just to run K8s. Tech-comfortable, opinionated, value transparency.
+**Primary**: Homelab + small-team Kubernetes operators who already own a TrueNAS box (27 primary, 25.04+ supported), want managed Talos via Sidero Omni, and don't want a second hypervisor (Proxmox/ESXi) just to run K8s. Tech-comfortable, opinionated, value transparency.
 
 **Secondary**: Sidero Omni users evaluating non-cloud providers; Talos enthusiasts; r/selfhosted "production-at-home" crowd; small infra teams ($0–$5k/mo infra budget) standardizing on Talos.
 
@@ -77,11 +77,11 @@ No existing creator/podcast relationships yet (M3 of plan adds outreach).
 
 ## Differentiators (already-validated, lean on these)
 
-- Only Omni provider that targets TrueNAS SCALE specifically — Sidero's own list does not include one.
+- Only Omni provider that targets TrueNAS specifically; Sidero's own list does not include one.
 - WebSocket-only (no socket fallback) since TrueNAS 25.10 removed implicit Unix-socket auth — Zac shipped this transition.
 - Singleton-lease leader election implemented in-product because the Omni SDK has none.
 - Cassette-based integration tests (42 cassettes) — CI runs against recorded TrueNAS responses without hardware. Story-worthy.
-- Recent v0.16.1 work surfaced host-OOM bugs via min_memory / memory schema validation that fails loud at the boundary.
+- The v0.16.1 work surfaced host-OOM bugs via min_memory / memory schema validation that fails loud at the boundary.
 
 ---
 

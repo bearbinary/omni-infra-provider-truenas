@@ -1219,6 +1219,8 @@ func categorizeError(err error) string {
 		return telemetry.ErrCategoryHostOOM
 	case client.IsNoMemory(err):
 		return telemetry.ErrCategoryHostOOM
+	case client.IsLoginError(err):
+		return telemetry.ErrCategoryAuth
 	}
 
 	errMsg := err.Error()

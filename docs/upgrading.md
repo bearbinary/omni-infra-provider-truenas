@@ -25,6 +25,72 @@ For TrueNAS Docker-Compose-on-host deployments (installed via Apps > Discover > 
 
 ## Version Notes
 
+### Upgrading to the next release (unreleased): TrueNAS 27 login
+
+You do not need to change anything to keep running on TrueNAS 25.x or 27. If you set neither `TRUENAS_API_USERNAME` nor `TRUENAS_AUTH_MECHANISM`, there are no breaking changes. The provider logs in as before and adds a deprecation warning at startup.
+
+On a live TrueNAS 27.0.1, the login without a username works. SCRAM login also works there, bound to the server certificate, with `TRUENAS_INSECURE_SKIP_VERIFY=true`. Two cases have not been tested live: the unbound SCRAM fallback, and login with certificate verification on. Nothing has been tested against TrueNAS 28.
+
+#### Upgrade the provider before you upgrade TrueNAS to 27
+
+Provider v0.16.2 and earlier cannot start on TrueNAS 27 when `DEFAULT_NETWORK_INTERFACE` is set. TrueNAS 27 changed the shape of the `vm.device.nic_attach_choices` response, so the startup check fails and the provider exits. This release accepts both shapes. For the error text, see [Troubleshooting](troubleshooting.md#cannot-verify-network-interface-on-truenas-27).
+
+#### Recommended: set `TRUENAS_API_USERNAME`
+
+Set it to the TrueNAS account that owns `TRUENAS_API_KEY`. The login that works without a username is deprecated in TrueNAS 27 and removed in TrueNAS 28, so set the variable before you upgrade TrueNAS to 28.
+
+| Deployment | Setting |
+|---|---|
+| Environment, `.env`, or Docker Compose | `TRUENAS_API_USERNAME` |
+| Provider Helm chart | `truenasApiUsername` |
+| Autoscaler Helm chart | `truenas.apiUsername` |
+
+With the username set, the default mechanism (`auto`) uses SCRAM if the server offers it and plain login if not.
+
+#### Optional: require SCRAM on TrueNAS 27
+
+To stop the provider from ever sending the API key to log in, set `TRUENAS_AUTH_MECHANISM=scram`. It needs TrueNAS 27 or later and `TRUENAS_API_USERNAME`, and it never falls back to plain login. The ISO upload step still sends the key as a Bearer header.
+
+The accepted values are `auto`, `plain`, and `scram`. The provider refuses to start on any other value. It also refuses to start with `scram` if `TRUENAS_API_USERNAME` is not set.
+
+If you see the warning `TrueNAS login is not bound to the server certificate`, the SCRAM login continued without channel binding. If the server refuses the binding while `TRUENAS_INSECURE_SKIP_VERIFY=true`, the login fails instead.
+
+#### Changed: login error texts
+
+If you have log alerts that match the old error texts, update them. Login errors now start with one of two prefixes:
+
+- `TrueNAS rejected the login (`: TrueNAS refused the login.
+- `TrueNAS login failed (`: the provider stopped the login itself, for example because the server did not offer SCRAM.
+
+If the login is refused at first boot, the provider exits and prints only that error:
+
+```text
+error: TrueNAS rejected the login (EXPIRED): the API key has expired, create a new key and set TRUENAS_API_KEY
+```
+
+The old text put `failed to create TrueNAS client: failed to connect via websocket: authentication failed:` in front of the cause. The startup check and the health check also no longer report a refused login as `TrueNAS API unreachable`. They still use that text for connection failures.
+
+When SCRAM is required, a network drop or timeout while the provider asks which login mechanisms the server offers is a connection failure, and the reconnect loop retries it. SCRAM is required with `scram`, and with `auto` after SCRAM has succeeded once.
+
+The autoscaler reports a refused login as `autoscaler: TrueNAS rejected the login (...)`. If you alert on provisioning errors by category, a refused login now counts in the auth category, not in the connection category.
+
+ISO upload errors now go through the secret redactor, so a server response in them can contain redacted text.
+
+The error for an unsupported TrueNAS version now reads `TrueNAS 25.04 or later is required, found "<version>"`.
+
+#### Changed: default description in Omni
+
+The default `PROVIDER_DESCRIPTION` is now `TrueNAS infrastructure provider`. It was `TrueNAS SCALE infrastructure provider`. If you do not set the variable, Omni shows the new text after the upgrade. To keep the old text, set `PROVIDER_DESCRIPTION`, or `provider.description` in the Helm chart.
+
+#### If TrueNAS 27 shows "Using custom privilege sets is deprecated"
+
+This alert means that the provider user has a custom scoped privilege, which TrueNAS 28 removes.
+
+1. Confirm that the provider user is in `builtin_administrators`. If it is not, add it.
+2. Delete the custom privilege.
+
+Do the steps in that order. If you delete the privilege first, a user outside the group loses the access that provisioning needs. See [Hardening](hardening.md) for the background.
+
 ### Upgrading to v0.16.1
 
 v0.16.1 is a **bugfix** on top of v0.16.0 that removes the `addresses` and `gateway` fields from `additional_nics[]`. **Do not use v0.16.0 in a multi-worker MachineSet** — it accepts static addresses/gateways per NIC, but a MachineClass is shared across every worker, so any static IP in the class would be claimed by N workers and collide. v0.16.1 removes the fields entirely and defaults `dhcp: true` on every additional NIC. Static pinning is only supported via **DHCP reservations on the upstream router**, keyed off the deterministic MAC the provider logs at VM creation.

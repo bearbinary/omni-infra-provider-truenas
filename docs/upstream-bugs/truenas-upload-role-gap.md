@@ -3,6 +3,7 @@
 **Ticket**: [JHNF-730](https://ixsystems.atlassian.net/browse/JHNF-730)
 **Status**: Filed — awaiting upstream triage
 **Filed**: 2026-04-14
+**Update (2026-12-30)**: TrueNAS 27 [deprecates custom role sets](https://github.com/truenas/middleware/pull/20128), and TrueNAS 28 removes them. The fix requested here is therefore moot for new privileges on 27, and for all systems on 28. A system upgraded to 27 with an existing custom privilege can still hit this bug. The TrueNAS 27 API reference lists [`filesystem.put`](https://api.truenas.com/v27.0/api_methods_filesystem.put.html) as requiring `FULL_ADMIN`. The report below is kept as filed, for TrueNAS 25.x.
 **Filing path**: [TrueNAS Jira](https://ixsystems.atlassian.net/) or [TrueNAS Community Forum — Software Development](https://forums.truenas.com/c/developer/27)
 
 **Severity**: Medium — blocks any API-key-driven file upload for non-admin users, forcing upload-capable tools to require full admin privileges and defeating the point of the granular role system.

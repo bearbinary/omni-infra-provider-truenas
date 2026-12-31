@@ -9,7 +9,7 @@ series: "Build-in-public: omni-infra-provider-truenas"
 
 **TL;DR — Six months ago I decided to stop hiding `omni-infra-provider-truenas` and start marketing it intentionally. This post is the honest retro: the numbers, what compounded, what fizzled, what I'd do differently next time. Written for solo maintainers of niche infra OSS who wonder whether marketing is worth their time. Short version: yes, but not the way most articles say.**
 
-I'm Zac Clifton. The project is an open-source Omni infrastructure provider for TrueNAS — it lets people run a real multi-node Kubernetes cluster directly on their NAS. MIT licensed, issues-only contribution model, currently v0.16.1. The first version landed publicly several months before this 6-month marketing window started, but until 6 months ago the project was discoverable only by people who already knew Omni and already knew it had no TrueNAS provider.
+I'm Zac Clifton. The project is an open-source Omni infrastructure provider for TrueNAS that lets people run a real multi-node Kubernetes cluster directly on their NAS. MIT licensed, issues-only contribution model, currently v0.16.2. The first version landed publicly several months before this 6-month marketing window started, but until 6 months ago the project was discoverable only by people who already knew Omni and already knew it had no TrueNAS provider.
 
 **[PLACEHOLDER NUMBERS — fill in from the M6 analytics review before publishing. The article doesn't work without them. Be honest with the actual numbers, even if they're smaller than you'd like.]**
 

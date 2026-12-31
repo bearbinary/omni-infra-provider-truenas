@@ -7,7 +7,7 @@ cover_image: ""
 series: "Build-in-public: omni-infra-provider-truenas"
 ---
 
-**TL;DR — Sidero Omni is a Kubernetes management platform. Its killer feature isn't the UI or the upgrade tooling, it's a small extension point called "infrastructure providers" that lets anyone teach Omni how to create cluster nodes on a new kind of hardware. I used that extension point to build one for TrueNAS SCALE, and the experience changed how I think about extensible systems generally. This post explains what infrastructure providers are, why they're interesting, and what you can build with them.**
+**TL;DR: Sidero Omni is a Kubernetes management platform. Its killer feature isn't the UI or the upgrade tooling, it's a small extension point called "infrastructure providers" that lets anyone teach Omni how to create cluster nodes on a new kind of hardware. I used that extension point to build one for TrueNAS, and the experience changed how I think about extensible systems generally. This post explains what infrastructure providers are, why they're interesting, and what you can build with them.**
 
 I'm Zac Clifton. I maintain [`omni-infra-provider-truenas`](https://github.com/bearbinary/omni-infra-provider-truenas) — an open-source Omni infrastructure provider that runs Talos Linux VMs on TrueNAS. If you found this post by Googling "omni provider" or "what is sidero omni" or you just want to understand why people build extensions for managed Kubernetes platforms — this is for you. No prior knowledge of Omni assumed.
 
@@ -45,7 +45,7 @@ That's what an **infrastructure provider** is. It's an extension point. You writ
 
 Omni doesn't care *how* you create nodes. It cares that nodes appear when requested and disappear when asked. The provider is the contract.
 
-The official Sidero-maintained providers cover the obvious cases: AWS, GCP, Hetzner, Proxmox, baremetal (Sidero's existing metal product). Community providers cover the long tail. There's no provider for TrueNAS SCALE, so I wrote one.
+The official Sidero-maintained providers cover the obvious cases: AWS, GCP, Hetzner, Proxmox, baremetal (Sidero's existing metal product). Community providers cover the long tail. There's no provider for TrueNAS, so I wrote one.
 
 ---
 

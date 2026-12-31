@@ -17,7 +17,7 @@ The provider sits between two sensitive systems:
 flowchart LR
     U[Operator scales cluster in Omni UI] -->|MachineRequest| O[Sidero Omni<br/>SaaS or self-hosted]
     O -->|SideroLink / WireGuard| P[omni-infra-provider-truenas]
-    P -->|JSON-RPC + /_upload<br/>over WebSocket / HTTPS| T[TrueNAS SCALE<br/>admin API]
+    P -->|JSON-RPC + /_upload<br/>over WebSocket / HTTPS| T[TrueNAS<br/>admin API]
     T --> Z[(ZFS pool<br/>VM zvols, ISOs)]
     P -.observability.-> G[Grafana Cloud / self-hosted]
 ```
@@ -50,7 +50,7 @@ The `TRUENAS_API_KEY` is the highest-value credential in the deployment. Eight p
 
 ### 1. Dedicated non-root user in `builtin_administrators` (baseline)
 
-What the project's `docs/truenas-setup.md#5-api-key` recommends. Benefits over the `root` user's key:
+What the project's `docs/truenas-setup.md#3-api-key` recommends. Benefits over the `root` user's key:
 
 - **Separate audit trail.** TrueNAS logs the dedicated user (e.g. `omni-provider`) on every API call. In the audit UI you can filter by user and see exactly which calls came from the provider.
 - **Independent revocation.** Disabling the user stops the provider immediately without touching root login or other admin activity.
@@ -71,7 +71,29 @@ TrueNAS supports multiple active keys per user, so rotation can be zero-downtime
 
 Quarterly rotation is a reasonable default for homelab / small prod. Automated rotation via TrueNAS middleware API is possible but adds complexity; most deployments don't need it.
 
-### 3. Scope privileges via a custom Privilege (partial — see caveats)
+### 3. Scope privileges via a custom Privilege (TrueNAS 25.x only; partial, see caveats)
+
+!!! warning "Deprecated in TrueNAS 27, removed in TrueNAS 28"
+    TrueNAS 27 [deprecates privileges built from individual roles](https://github.com/truenas/middleware/pull/20128), because security reports showed individual roles being used for privilege escalation. Use this rung only on TrueNAS 25.x. On 27 and later, use [rung 1](#1-dedicated-non-root-user-in-builtin_administrators-baseline).
+
+**If you already created this privilege and upgraded to 27**, it keeps working, but TrueNAS shows this alert:
+
+> Privilege '&lt;name&gt;' grants &lt;roles&gt;. Using custom privilege sets is deprecated and will be removed in TrueNAS 28. Delete the privilege to clear this alert.
+
+Do not delete the privilege until you confirm group membership:
+
+1. Confirm that the provider user is in `builtin_administrators`. If it is not, add it first, or provisioning breaks when you delete the privilege.
+2. Delete the custom privilege. The provider loses no access, because the group already grants full admin.
+
+On 27 and later, a new privilege can grant only the predefined roles `FULL_ADMIN`, `READONLY_ADMIN`, `SHARING_ADMIN`, and `REPLICATION_ADMIN`. Of these, only `FULL_ADMIN` covers the VM and dataset writes that the provider needs. The TrueNAS 27 API reference also lists [`filesystem.put`](https://api.truenas.com/v27.0/api_methods_filesystem.put.html), the ISO upload job, as requiring `FULL_ADMIN`.
+
+This project has not verified the following claims on a live TrueNAS 27 system:
+
+- A new privilege can grant only the four predefined roles.
+- Only `FULL_ADMIN` covers the provider's VM and dataset writes.
+- The provider loses no access when you delete the custom privilege.
+
+The rest of this rung applies to TrueNAS 25.x.
 
 The provider calls ~22 JSON-RPC methods + one HTTP endpoint (`/_upload`). A custom Privilege with these 13 roles authorizes every JSON-RPC call:
 
@@ -87,13 +109,13 @@ FILESYSTEM_ATTRS_READ, FILESYSTEM_DATA_WRITE
 
 This was verified empirically on TrueNAS SCALE 25.10.1 and filed upstream — see [`docs/upstream-bugs/truenas-upload-role-gap.md`](upstream-bugs/truenas-upload-role-gap.md). Until upstream fixes it, a scoped-roles-only setup breaks ISO upload.
 
-**Three ways to actually use scoped roles today**:
+**Three ways to actually use scoped roles on TrueNAS 25.x**:
 
 | Approach | How | Trade-off |
 |---|---|---|
 | **(a)** Run with `builtin_administrators` membership (default) | Do nothing special | Equivalent to FULL_ADMIN |
 | **(b)** Use scoped roles + pre-populate ISOs manually | Admin SSH's to TrueNAS and copies `<sha>.iso` into `/mnt/<pool>/talos-iso/` once per Talos version | Manual step per version; breaks "fully automated" story |
-| **(c)** Use scoped roles + provider code change to skip `/_upload` | Future work — see [Rung 8](#8-provider-code-change-skip-_upload-entirely) | Would need to download ISO from Image Factory on each provision instead |
+| **(c)** Use scoped roles + provider code change to skip `/_upload` | Future work, see [Rung 8](#8-provider-code-change-skip-_upload-entirely-aspirational) | Would need to download ISO from Image Factory on each provision instead |
 
 ### 4. Network-level controls
 
@@ -145,6 +167,14 @@ The API key is only as safe as its resting place.
    - Install TrueNAS's self-signed CA into the provider container's trust store (adds complexity; rarely worth it over a real cert).
 - **`TRUENAS_HOST=localhost`**: `INSECURE_SKIP_VERIFY=true` is fine — MITM requires local loopback access, which means the host is already compromised.
 
+**Login mechanism.** With `TRUENAS_API_USERNAME` set, the default `TRUENAS_AUTH_MECHANISM=auto` logs in with SCRAM when the server offers it, so the login does not send the API key. To make the login fail instead of falling back to sending the key, set `TRUENAS_AUTH_MECHANISM=scram`, which requires TrueNAS 27 or later. [Architecture > Login](architecture.md#login) describes every combination.
+
+SCRAM has these limits:
+
+- It covers the WebSocket login only. The ISO upload step still sends the API key as a Bearer header over HTTPS.
+- With certificate verification disabled, an attacker who presents a certificate type without a defined binding can still force an unbound login. Keep `TRUENAS_INSECURE_SKIP_VERIFY=false` to prevent this.
+- This project has not yet verified the SCRAM login, the certificate binding, or these limits against a live TrueNAS system.
+
 ### 7. Log collection for detection
 
 Hardening without monitoring is incomplete. You want to know *when* something unexpected happens.
@@ -152,14 +182,14 @@ Hardening without monitoring is incomplete. You want to know *when* something un
 - **TrueNAS audit log** (`System Settings → Audit`). Filter by the service user to spot out-of-hours activity, unexpected method calls, or failed auth attempts.
 - **Provider OTEL logs + traces.** Ship to Grafana Cloud / self-hosted per `docs/architecture.md`. Watch for:
    - `startup checks passed` not appearing at expected intervals (provider is down)
-   - Repeated `failed to connect to TrueNAS` (key rotated / user disabled / API down)
+   - Repeated `TrueNAS rejected the login` or `TrueNAS login failed` (key rotated / user disabled), or `TrueNAS API unreachable` (API down)
    - Unusual `provision.createVM` frequency (possible abuse)
    - `singleton lease` errors (two providers racing — see [troubleshooting](troubleshooting.md#singleton-lease-acquire-failed-another-provider-instance-holds-the-singleton-lease))
 - **Alerting.** The provider ships a Prometheus rules file as a release asset (`truenas-provider.rules.yml`). Import it alongside the Grafana dashboards for ready-made alerts.
 
 ### 8. Provider code change: skip `/_upload` entirely (aspirational)
 
-The only reason `builtin_administrators` is required today is `/_upload`. If the provider were refactored to fetch Talos ISOs directly from the Image Factory via HTTP — bypassing the TrueNAS upload path — the scoped 13-role privilege becomes fully viable.
+On TrueNAS 25.x, the only reason `builtin_administrators` is required today is `/_upload`. If the provider were refactored to fetch Talos ISOs directly from the Image Factory via HTTP, bypassing the TrueNAS upload path, the scoped 13-role privilege becomes fully viable there.
 
 Sketch of the change:
 - Replace the `stepUploadISO` step with a "direct-factory-URL" mode.
@@ -168,7 +198,7 @@ Sketch of the change:
 
 Tracked in `docs/backlog.md`. Would let security-conscious deployments opt in with e.g. `storage_mode: direct-factory-url` in MachineClass config.
 
-Until this lands, `builtin_administrators` is the recommended configuration.
+Until this lands, `builtin_administrators` is the recommended configuration. This change does not help on TrueNAS 27 and later, where VM and dataset writes also need `FULL_ADMIN` (see the unverified claims in [rung 3](#3-scope-privileges-via-a-custom-privilege-truenas-25x-only-partial-see-caveats)).
 
 ## Container / image hardening
 
@@ -271,7 +301,8 @@ For a new deployment, work top-down:
 |---|---|---|
 | 1 | Dedicated non-root TrueNAS user in `builtin_administrators` (not the `root` key) | ☐ |
 | 2 | API key rotation scheduled (quarterly) | ☐ |
-| 3 | Scoped privilege — if targeting pre-populated ISOs (see caveats) | ☐ optional |
+| 3 | TrueNAS 25.x only: scoped privilege, if targeting pre-populated ISOs (see caveats). Deprecated in 27, removed in 28 | ☐ optional |
+| 3a | TrueNAS 27+, if a custom privilege exists: `builtin_administrators` membership confirmed, then the privilege deleted | ☐ |
 | 4 | TrueNAS admin interface on a management VLAN | ☐ |
 | 4 | Firewall allow-list scoping TrueNAS API to provider source IP | ☐ |
 | 5 | `TRUENAS_API_KEY` stored in Kubernetes Secret / protected `.env` (not git, not ConfigMap) | ☐ |
@@ -381,9 +412,11 @@ These require TrueNAS fixes before we can narrow further:
 
 When these land, this document will be updated with a narrower recommended setup.
 
+The fixes are moot for new privileges on TrueNAS 27, and for all systems on 28, because 27 blocks new custom role sets and 28 removes them. A system upgraded to 27 with an existing custom privilege can still hit either bug.
+
 ## See also
 
-- [TrueNAS Setup — API Key](truenas-setup.md#5-api-key)
+- [TrueNAS Setup: API Key](truenas-setup.md#3-api-key)
 - [Upstream TrueNAS Bugs](upstream-bugs/README.md)
 - [Architecture](architecture.md) — data flows, transport, singleton lease
 - [Troubleshooting](troubleshooting.md) — when something breaks

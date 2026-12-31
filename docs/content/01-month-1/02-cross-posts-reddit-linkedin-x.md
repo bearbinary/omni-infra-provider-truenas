@@ -18,7 +18,7 @@ When TrueNAS dropped built-in Kubernetes support, a lot of homelab clusters quie
 
 Mine was one of them — so I built the way back.
 
-For the last several months I've been shipping an open-source Omni infrastructure provider that turns a TrueNAS SCALE 25.04+ box into a fleet of Talos Linux VMs. The result: a real, multi-node Kubernetes cluster running on the NAS you already own, managed by Sidero Omni, with no second hypervisor needed.
+For the last several months I've been shipping an open-source Omni infrastructure provider that turns a TrueNAS box (27 primary, 25.04+ supported) into a fleet of Talos Linux VMs. The result: a real, multi-node Kubernetes cluster running on the NAS you already own, managed by Sidero Omni, with no second hypervisor needed.
 
 A few things I learned along the way:
 
@@ -70,7 +70,7 @@ Result: a real multi-node K8s cluster on the NAS you already own. No second hype
 
 The stack:
 
-- TrueNAS SCALE 25.04+ hosts the VMs
+- TrueNAS 27 hosts the VMs (25.04+ supported)
 - Sidero Omni manages the cluster (free tier covers homelab)
 - Talos Linux runs inside each VM (immutable, no SSH, no shell)
 - A small Go provider I maintain wires them together
@@ -154,7 +154,7 @@ What the provider actually does:
 
 **T9:**
 
-Recent v0.16.1 work:
+The v0.16.1 work:
 
 - Host-OOM safety check (memory schema validation that fails loud)
 - SAST sweep — 6 findings, all closed
@@ -200,9 +200,9 @@ After 6+ months running Kubernetes on a single TrueNAS box, here's the writeup o
 
 **Body**:
 
-Six months ago, TrueNAS 25.04 shipped without built-in Kubernetes and my homelab cluster went dark. I didn't want to add a Proxmox box just to host K8s VMs — so I started running Talos Linux directly on TrueNAS, managed by Sidero Omni.
+TrueNAS has shipped without built-in Kubernetes since 25.04, and losing it took my homelab cluster dark. I didn't want to add a Proxmox box just to host K8s VMs, so I started running Talos Linux directly on TrueNAS, managed by Sidero Omni.
 
-Six months in, here's what I learned the hard way:
+Here's what I learned the hard way:
 
 **1. Immutability changes everything.** Talos has no SSH, no shell, no package manager. The first week feels alien. The second week feels like a relief. By month three you stop "fixing" nodes — you replace them. Configuration drift stops being a phrase you use.
 
@@ -230,9 +230,9 @@ My homelab Kubernetes cluster runs on a single TrueNAS box — setup, lessons, w
 
 **Body**:
 
-Sharing what's been working in my homelab for the last six months: a real multi-node Kubernetes cluster running directly on a TrueNAS SCALE 25.10 box. One machine. No Proxmox alongside. No second hypervisor.
+Sharing what's been working in my homelab: a real multi-node Kubernetes cluster running directly on a TrueNAS 27 box. One machine. No Proxmox alongside. No second hypervisor.
 
-**Hardware**: TrueNAS SCALE 25.10, 12 cores, 64 GB RAM, NVMe pool.
+**Hardware**: TrueNAS 27, 12 cores, 64 GB RAM, NVMe pool.
 **Cluster shape**: 1 control plane, 3 workers. ~4 vCPU and 8 GB RAM per worker, plus a 100 GB data disk per worker for Longhorn.
 **Workloads**: Argo CD, cert-manager, Prometheus, Velero, Home Assistant, Jellyfin, Nextcloud, Pi-hole.
 
@@ -269,7 +269,7 @@ Lessons from shipping an Omni infrastructure provider for a non-cloud target (Tr
 
 **Body**:
 
-I've been maintaining an open-source Omni infrastructure provider for TrueNAS SCALE for the last 6+ months. Wanted to share what I've learned about building Omni provider extensions — patterns that compounded, gaps in the SDK, and the unglamorous parts that ended up mattering most.
+I've been maintaining an open-source Omni infrastructure provider for TrueNAS for the last 6+ months. Wanted to share what I've learned about building Omni provider extensions: patterns that compounded, gaps in the SDK, and the unglamorous parts that ended up mattering most.
 
 **Context**: Omni's `infra.NewProvider()` + `provision.Step` pattern is the framework. You give it a provider ID, register provision/deprovision steps, and Omni delivers MachineRequests for you to fulfill. For my target, that means creating Talos VMs on TrueNAS via JSON-RPC over WebSocket.
 
@@ -279,7 +279,7 @@ I've been maintaining an open-source Omni infrastructure provider for TrueNAS SC
 
 **2. Cassette-based integration tests.** TrueNAS's API surface is wide and stateful. Hand-rolling mocks was painful and false-positive-prone. Recording real responses and replaying them gives dramatically better signal than mocks. 42 cassettes now. CI doesn't need TrueNAS hardware.
 
-**3. Schema validation at the boundary, not the runtime.** A bad MachineClass that gets to runtime can OOMKill the host. The recent v0.16.1 release fails this loud at the schema, which is the right place. Lesson: for infra tools, validate aggressively at the input edge.
+**3. Schema validation at the boundary, not the runtime.** A bad MachineClass that gets to runtime can OOMKill the host. The v0.16.1 release fails this loud at the schema, which is the right place. Lesson: for infra tools, validate aggressively at the input edge.
 
 **4. Routing around upstream bugs honestly.** Omni has a gRPC-gateway quirk where successful writes occasionally return `200 OK` with no `Content-Type` header. The gRPC client treats it as an error. Substring-matching on error strings to detect "really a success" is ugly but correct — and the workaround is documented in source so future-me doesn't try to clean it up.
 
@@ -295,13 +295,13 @@ Curious what others have built on top of Omni. Patterns from other community pro
 ### 3d) r/truenas
 
 **Title**:
-For anyone who lost K3s when 25.04 shipped — here's the path I rebuilt my homelab Kubernetes with after 6 months
+Lost K3s to TrueNAS 25.04 or later? Here's the path I rebuilt my homelab Kubernetes with
 
 **Body**:
 
-When 25.04 dropped without K3s, my homelab cluster went dark. I didn't want to add a Proxmox box just to host VMs, so I went down a different path: Talos Linux VMs hosted directly on TrueNAS, managed by Sidero Omni.
+TrueNAS has shipped without built-in Kubernetes since 25.04, and losing it took my homelab cluster dark. I didn't want to add a Proxmox box just to host VMs, so I went down a different path: Talos Linux VMs hosted directly on TrueNAS, managed by Sidero Omni.
 
-Six months in, it works. Sharing the writeup because I know I'm not the only one who hit this.
+It works. Sharing the writeup because I know I'm not the only one who hit this.
 
 **TrueNAS-specific things I wish I'd known sooner**:
 

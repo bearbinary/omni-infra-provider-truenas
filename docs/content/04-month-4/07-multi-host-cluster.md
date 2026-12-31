@@ -1,7 +1,7 @@
 ---
 title: "Running one Talos Kubernetes cluster across multiple TrueNAS hosts — the multi-host setup"
 published: false
-description: "How to span a single Talos cluster over two or more TrueNAS SCALE boxes using one provider instance per host. Sizing, failure domains, storage, networking, honest limits."
+description: "How to span a single Talos cluster over two or more TrueNAS boxes using one provider instance per host. Sizing, failure domains, storage, networking, honest limits."
 tags: kubernetes, talos, truenas, homelab
 cover_image: ""
 series: "Self-hosted Kubernetes on TrueNAS"

@@ -7,7 +7,7 @@ cover_image: ""
 series: "Self-hosted Kubernetes on TrueNAS"
 ---
 
-**TL;DR — If you want Kubernetes on TrueNAS in 2026, you have two real paths: roll your own k3s inside a TrueNAS VM, or use the [Talos + Omni provider I maintain](https://github.com/bearbinary/omni-infra-provider-truenas) and let it manage VMs for you. Both work. They optimize for different things. This post names the tradeoffs honestly so you can pick the right one for your homelab.**
+**TL;DR: If you want Kubernetes on TrueNAS today, you have two real paths: roll your own k3s inside a TrueNAS VM, or use the [Talos + Omni provider I maintain](https://github.com/bearbinary/omni-infra-provider-truenas) and let it manage VMs for you. Both work. They optimize for different things. This post names the tradeoffs honestly so you can pick the right one for your homelab.**
 
 I'm Zac Clifton. I daily-drive the Talos + Omni path. I also kept a k3s-in-a-VM cluster running for six months alongside it specifically to write this comparison. This is what I actually learned.
 
@@ -15,7 +15,7 @@ For the canonical install guide for the Talos + Omni path, see [Kubernetes on Tr
 
 ---
 
-## First: what "k3s on TrueNAS" means in 2026
+## First: what "k3s on TrueNAS" means today
 
 TrueNAS SCALE used to ship Kubernetes built-in. The "Apps" catalog through the Cobia and Dragonfish releases was a curated k3s with TrueChart-style apps on top. **That's gone.** In SCALE 25.04 ("Fangtooth"), TrueNAS replaced it with a Docker-based apps system. Single-node, container-orchestration-lite, not Kubernetes.
 
@@ -143,9 +143,9 @@ For most people reading this — and especially anyone who lost their built-in T
 
 ## What I actually run
 
-For full disclosure: I run Talos + Omni as my homelab daily driver on a 12-core TrueNAS SCALE 25.10 box. The k3s-in-VM cluster I kept alongside for this comparison is now turned off. Not because k3s did anything wrong — it's a fine piece of software — but because every upgrade and every new workload reminded me that I'd just rebuilt, by hand, the things Omni already does.
+For full disclosure: I run Talos + Omni as my homelab daily driver on a 12-core TrueNAS 27 box. The k3s-in-VM cluster I kept alongside for this comparison is now turned off. Not because k3s did anything wrong (it's a fine piece of software), but because every upgrade and every new workload reminded me that I'd just rebuilt, by hand, the things Omni already does.
 
-If you're still running the manual path because that's where you started, no judgment. If you're picking from scratch in 2026, this is the recommendation.
+If you're still running the manual path because that's where you started, no judgment. If you're picking from scratch today, this is the recommendation.
 
 ---
 

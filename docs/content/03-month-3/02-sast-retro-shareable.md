@@ -111,7 +111,7 @@ Worth naming honestly: SAST is a floor, not a ceiling. Things SAST couldn't have
 
 - **Authorization semantics**: Does the provider correctly scope what it asks TrueNAS to do? SAST can't see "this code path correctly only creates VMs in the user's namespace." That's a manual-review concern.
 - **Cryptographic protocol misuse**: The provider doesn't implement custom crypto, so this wasn't relevant. But SAST tools don't know that — they'll flag anything that looks like crypto regardless.
-- **Logic bugs that are also security bugs**: The recent `min_memory <= memory` schema fix in v0.16.1 was a host-OOM safety bug. SAST didn't catch it. A type signature checker can't see that "minimum memory" and "maximum memory" have a semantic relationship.
+- **Logic bugs that are also security bugs**: The `min_memory <= memory` schema fix in v0.16.1 was a host-OOM safety bug. SAST didn't catch it. A type signature checker can't see that "minimum memory" and "maximum memory" have a semantic relationship.
 - **Supply chain**: Dependencies, build provenance, image signing. SAST runs on your source; supply chain risk lives upstream. Different problem, different tools.
 
 If you treat SAST as a one-and-done, you'll feel safer than you are. Treat it as a code review with infinite patience and a narrow lens.

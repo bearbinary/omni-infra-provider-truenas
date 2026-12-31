@@ -145,7 +145,7 @@ If you've heard about Omni in the context of Kubernetes and weren't sure whether
 - SideroLink — outbound WireGuard tunnel from each node back to Omni. No inbound ports. Works behind any NAT.
 - Cluster management via web UI: upgrades, scaling, backups, kubeconfig generation.
 
-**The thing nobody tells you**: Omni has an extension point called "infrastructure providers" that lets anyone teach it how to create nodes on new hardware. I used that extension point to write a provider for TrueNAS SCALE — so my homelab cluster is just Talos VMs running on my NAS, managed by Omni.
+**The thing nobody tells you**: Omni has an extension point called "infrastructure providers" that lets anyone teach it how to create nodes on new hardware. I used that extension point to write a provider for TrueNAS, so my homelab cluster is just Talos VMs running on my NAS, managed by Omni.
 
 If you have unusual hardware nobody else has built a provider for — you could be the one. The cost is a few thousand lines of Go and a working knowledge of the platform.
 

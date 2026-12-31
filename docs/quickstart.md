@@ -1,13 +1,13 @@
 ---
 title: "Quick Start — Configuration and Deployment"
-description: "Deploy omni-infra-provider-truenas on TrueNAS SCALE, Kubernetes, or Docker Compose. Full configuration reference for all environment variables."
+description: "Deploy omni-infra-provider-truenas on TrueNAS, Kubernetes, or Docker Compose. Full configuration reference for all environment variables."
 ---
 
 # Quick Start
 
 ## Prerequisites
 
-1. **TrueNAS SCALE 25.04+** — the JSON-RPC 2.0 API is required
+1. **TrueNAS 25.04 or later**, because the provider requires the JSON-RPC 2.0 API. TrueNAS 27 is the primary version.
 2. **Omni instance** with an infrastructure provider service account
 3. **ZFS pool** with available space
 4. **Network interface** for VM traffic — a bridge (e.g., `br0`), VLAN, or physical NIC
@@ -23,7 +23,7 @@ omnictl serviceaccount create --role=InfraProvider infra-provider:truenas
 
 === "Docker Compose on TrueNAS (Recommended)"
 
-    Run the container directly on your TrueNAS host via **Apps > Discover > Install via YAML**. Create an API key first — see [TrueNAS Setup > API Key](truenas-setup.md#5-api-key) for the recommended dedicated non-root user + scoped roles. Do **not** use the `root` user's key.
+    Run the container directly on your TrueNAS host via **Apps > Discover > Install via YAML**. Create an API key first. See [TrueNAS Setup > API Key](truenas-setup.md#3-api-key) for the recommended dedicated non-root user in `builtin_administrators`. Do **not** use the `root` user's key.
 
     ```yaml
     services:
@@ -36,6 +36,7 @@ omnictl serviceaccount create --role=InfraProvider infra-provider:truenas
           OMNI_SERVICE_ACCOUNT_KEY: "<your-key>"
           TRUENAS_HOST: "localhost"
           TRUENAS_API_KEY: "<truenas-api-key>"
+          TRUENAS_API_USERNAME: "omni-provider"
           TRUENAS_INSECURE_SKIP_VERIFY: "true"
           DEFAULT_POOL: "default"
           DEFAULT_NETWORK_INTERFACE: "br0"
@@ -48,6 +49,7 @@ omnictl serviceaccount create --role=InfraProvider infra-provider:truenas
       --namespace omni-infra-provider --create-namespace \
       --set omniEndpoint="https://omni.example.com" \
       --set truenasHost="truenas.local" \
+      --set truenasApiUsername="omni-provider" \
       --set secrets.omniServiceAccountKey="<your-key>" \
       --set secrets.truenasApiKey="<your-api-key>" \
       --set defaults.pool="default"
@@ -59,7 +61,7 @@ omnictl serviceaccount create --role=InfraProvider infra-provider:truenas
 
     ```bash
     cp .env.example .env
-    # Fill in OMNI_ENDPOINT, OMNI_SERVICE_ACCOUNT_KEY, TRUENAS_HOST, TRUENAS_API_KEY
+    # Fill in OMNI_ENDPOINT, OMNI_SERVICE_ACCOUNT_KEY, TRUENAS_HOST, TRUENAS_API_KEY, TRUENAS_API_USERNAME
     docker compose -f deploy/docker-compose.yaml up -d
     ```
 
@@ -76,8 +78,10 @@ omnictl serviceaccount create --role=InfraProvider infra-provider:truenas
 
 | Variable | Default | Description |
 |---|---|---|
-| `TRUENAS_HOST` | — | **Required.** TrueNAS hostname or IP (use `localhost` when running the container on the TrueNAS host itself) |
-| `TRUENAS_API_KEY` | — | **Required.** TrueNAS API key from a dedicated non-root user with scoped roles ([setup](truenas-setup.md#5-api-key)). |
+| `TRUENAS_HOST` | none | **Required.** TrueNAS hostname or IP (use `localhost` when running the container on the TrueNAS host itself) |
+| `TRUENAS_API_KEY` | none | **Required.** TrueNAS API key from a dedicated non-root user in `builtin_administrators` ([setup](truenas-setup.md#3-api-key)). |
+| `TRUENAS_API_USERNAME` | none | TrueNAS account that owns `TRUENAS_API_KEY`. Optional now, required from TrueNAS 28. Set it now: without it, the provider uses a login method that TrueNAS 27 deprecates, and logs a warning at startup. |
+| `TRUENAS_AUTH_MECHANISM` | `auto` | Login mechanism: `auto`, `plain`, or `scram`. `scram` requires TrueNAS 27 or later and `TRUENAS_API_USERNAME`. The provider refuses to start on any other value, or on `scram` without a username. See [Architecture > Login](architecture.md#login). |
 | `TRUENAS_INSECURE_SKIP_VERIFY` | `false` | Skip TLS verification for self-signed certs (recommended `true` for `localhost`) |
 
 !!! note

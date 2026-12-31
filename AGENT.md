@@ -4,7 +4,7 @@ This file helps AI assistants guide users through setting up and operating the O
 
 ## What This Is
 
-A service that connects Sidero Omni (Kubernetes management platform) to TrueNAS SCALE (storage/virtualization). When a user creates or scales a Kubernetes cluster in Omni, this provider automatically creates Talos Linux VMs on TrueNAS SCALE. When machines are removed, it cleans them up.
+A service that connects Sidero Omni (Kubernetes management platform) to TrueNAS (storage/virtualization). When a user creates or scales a Kubernetes cluster in Omni, this provider automatically creates Talos Linux VMs on TrueNAS. When machines are removed, it cleans them up.
 
 > **If the user is new to Kubernetes**, direct them to `docs/getting-started.md` first. It's a complete 6-step tutorial (NAS to running cluster) with Windows/macOS/Linux instructions, a glossary, inline troubleshooting, and an FAQ. The guide below is for users who already understand the concepts and just need setup reference.
 
@@ -12,9 +12,9 @@ A service that connects Sidero Omni (Kubernetes management platform) to TrueNAS 
 
 Walk the user through each of these before attempting deployment:
 
-### 1. TrueNAS SCALE 25.04+ (Fangtooth)
+### 1. TrueNAS 25.04 or later
 
-- **This is a hard requirement.** The provider uses the JSON-RPC 2.0 API, which is only available in 25.04+.
+- **This is a hard requirement.** The provider uses the JSON-RPC 2.0 API, which is only available in 25.04 and later. TrueNAS 27 is the primary version.
 - The legacy REST v2.0 API (`/api/v2.0/`) is NOT supported.
 - To check: TrueNAS UI > Dashboard shows the version, or run `midclt call system.version` via SSH.
 
@@ -57,18 +57,24 @@ To list available choices: `midclt call vm.device.nic_attach_choices` via SSH.
 
 Required in all deployments (TrueNAS 25.10+ removed implicit local auth).
 
-**Do not use the `root` user's API key.** Create a dedicated non-root user with scoped roles:
+**Do not use the `root` user's API key.** Create a dedicated non-root user in `builtin_administrators`:
 
 1. **Credentials > Local Users > Add**: create `omni-provider` user, disable password.
-2. **Credentials > Privileges > Add**: new privilege bound to the user's group, with roles:
-   `READONLY_ADMIN`, `VM_READ`, `VM_WRITE`, `VM_DEVICE_READ`, `VM_DEVICE_WRITE`,
-   `DATASET_READ`, `DATASET_WRITE`, `DATASET_DELETE`, `POOL_READ`, `DISK_READ`,
-   `NETWORK_INTERFACE_READ`, `FILESYSTEM_ATTRS_READ`, `FILESYSTEM_DATA_WRITE`.
+2. **Credentials > Groups > builtin_administrators > Edit**: add `omni-provider` under **Members**.
 3. **Credentials > API Keys > Add**: name `omni-infra-provider`, username `omni-provider`. Copy key once.
+4. Set `TRUENAS_API_USERNAME` to `omni-provider` in the provider config. The variable is optional today and required from TrueNAS 28.
 
-See [TrueNAS Setup > API Key](docs/truenas-setup.md#5-api-key) for the rationale per role.
+See [TrueNAS Setup > API Key](docs/truenas-setup.md#3-api-key) for why the provider needs this group.
 
-Alternate: `FULL_ADMIN` on a non-root user works too — broader than necessary but simpler to configure.
+Alternate: `FULL_ADMIN` on a non-root user works too, broader than necessary but simpler to configure.
+
+**TrueNAS 25.x only: scoped privilege.** TrueNAS 27 [deprecates custom role sets](https://github.com/truenas/middleware/pull/20128) and TrueNAS 28 removes them. Do not create this privilege on 27 or later. On 25.x, you can replace step 2 with **Credentials > Privileges > Add**: new privilege bound to the user's group, with roles:
+`READONLY_ADMIN`, `VM_READ`, `VM_WRITE`, `VM_DEVICE_READ`, `VM_DEVICE_WRITE`,
+`DATASET_READ`, `DATASET_WRITE`, `DATASET_DELETE`, `POOL_READ`, `DISK_READ`,
+`NETWORK_INTERFACE_READ`, `FILESYSTEM_ATTRS_READ`, `FILESYSTEM_DATA_WRITE`.
+Without `builtin_administrators` membership, the Talos ISO upload fails with HTTP 403 (verified on 25.10.1 only), so you must [pre-populate the ISOs manually](docs/hardening.md#3-scope-privileges-via-a-custom-privilege-truenas-25x-only-partial-see-caveats).
+
+If TrueNAS 27 shows the alert "Using custom privilege sets is deprecated", confirm that `omni-provider` is in `builtin_administrators`, and add it if it is not. Then delete the custom privilege. This project has not verified these steps on a live TrueNAS 27 system.
 
 ## Deployment — Three Options
 
@@ -93,6 +99,7 @@ services:
       OMNI_SERVICE_ACCOUNT_KEY: "<key-from-step-3-above>"
       TRUENAS_HOST: "localhost"
       TRUENAS_API_KEY: "<truenas-api-key>"
+      TRUENAS_API_USERNAME: "omni-provider"
       TRUENAS_INSECURE_SKIP_VERIFY: "true"
       DEFAULT_POOL: "<pool-name>"
       DEFAULT_NETWORK_INTERFACE: "<interface-name>"
@@ -101,7 +108,8 @@ services:
 **Step 3:** Replace the placeholder values:
 - `OMNI_ENDPOINT`: Their Omni URL (e.g., `https://omni.example.com`)
 - `OMNI_SERVICE_ACCOUNT_KEY`: The key from the service account creation step
-- `TRUENAS_API_KEY`: Create via the dedicated non-root user + scoped privilege described in section 6 above. Do not use the `root` user's key.
+- `TRUENAS_API_KEY`: Create via the dedicated non-root user in `builtin_administrators` described in section 6 above. Do not use the `root` user's key.
+- `TRUENAS_API_USERNAME`: The TrueNAS account that owns the key (`omni-provider` in section 6)
 - `DEFAULT_POOL`: Their ZFS pool name (e.g., `default`, `tank`)
 - `DEFAULT_NETWORK_INTERFACE`: Their network interface (e.g., `br0`, `vlan100`)
 
@@ -125,6 +133,7 @@ helm install omni-infra-provider deploy/helm/omni-infra-provider-truenas \
   --namespace omni-infra-provider --create-namespace \
   --set omniEndpoint="https://<omni-url>" \
   --set truenasHost="<truenas-hostname-or-ip>" \
+  --set truenasApiUsername="omni-provider" \
   --set secrets.omniServiceAccountKey="<key>" \
   --set secrets.truenasApiKey="<truenas-api-key>" \
   --set defaults.pool="<pool-name>" \
@@ -153,6 +162,7 @@ OMNI_ENDPOINT=https://<omni-url>
 OMNI_SERVICE_ACCOUNT_KEY=<key>
 TRUENAS_HOST=<truenas-hostname-or-ip>
 TRUENAS_API_KEY=<truenas-api-key>
+TRUENAS_API_USERNAME=omni-provider
 DEFAULT_POOL=<pool-name>
 DEFAULT_NETWORK_INTERFACE=<interface-name>
 ```
@@ -290,28 +300,27 @@ Upstream reference: https://docs.siderolabs.com/kubernetes-guides/monitoring-and
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `OMNI_ENDPOINT` | Yes | — | Omni instance URL |
-| `OMNI_SERVICE_ACCOUNT_KEY` | Yes | — | Omni infra provider service account key |
-| `TRUENAS_HOST` | Remote only | — | TrueNAS hostname or IP (WebSocket transport) |
-| `TRUENAS_API_KEY` | Remote only | — | TrueNAS API key (WebSocket transport) |
-| `TRUENAS_INSECURE_SKIP_VERIFY` | No | `false` | Skip TLS verification for self-signed certs |
-| `TRUENAS_HOST` | **Yes** | — | TrueNAS hostname or IP (use `localhost` when running the container on the TrueNAS host itself) |
-| `TRUENAS_API_KEY` | **Yes** | — | TrueNAS API key from a dedicated non-root user with scoped roles — see [TrueNAS Setup > API Key](docs/truenas-setup.md#5-api-key) |
+| `OMNI_ENDPOINT` | Yes | none | Omni instance URL |
+| `OMNI_SERVICE_ACCOUNT_KEY` | Yes | none | Omni infra provider service account key |
+| `TRUENAS_HOST` | **Yes** | none | TrueNAS hostname or IP (use `localhost` when running the container on the TrueNAS host itself) |
+| `TRUENAS_API_KEY` | **Yes** | none | TrueNAS API key from a dedicated non-root user in `builtin_administrators`; see [TrueNAS Setup > API Key](docs/truenas-setup.md#3-api-key) |
+| `TRUENAS_API_USERNAME` | No | none | TrueNAS account that owns `TRUENAS_API_KEY`. Optional now, required from TrueNAS 28. Set it now: without it, the provider uses a login method that TrueNAS 27 deprecates, and logs a warning at startup. |
+| `TRUENAS_AUTH_MECHANISM` | No | `auto` | Login mechanism: `auto`, `plain`, or `scram`. `scram` requires TrueNAS 27 or later and `TRUENAS_API_USERNAME`. The provider refuses to start on any other value, or on `scram` without a username. See [Architecture > Login](docs/architecture.md#login). |
 | `TRUENAS_INSECURE_SKIP_VERIFY` | No | `false` | Skip TLS verification (recommended `true` for `localhost`) |
 | `PROVIDER_ID` | No | `truenas` | Provider ID registered with Omni |
 | `PROVIDER_NAME` | No | `TrueNAS` | Display name in Omni UI |
-| `PROVIDER_DESCRIPTION` | No | `TrueNAS SCALE infrastructure provider` | Description in Omni UI |
+| `PROVIDER_DESCRIPTION` | No | `TrueNAS infrastructure provider` | Description in Omni UI |
 | `DEFAULT_POOL` | No | `default` | ZFS pool for VM zvols and ISO cache |
-| `DEFAULT_NETWORK_INTERFACE` | No | — | Network interface for VM NICs |
+| `DEFAULT_NETWORK_INTERFACE` | No | none | Network interface for VM NICs |
 | `DEFAULT_BOOT_METHOD` | No | `UEFI` | VM boot method: `UEFI` or `BIOS` |
 | `CONCURRENCY` | No | `4` | Max parallel provision/deprovision workers |
 | `LOG_LEVEL` | No | `info` | Log verbosity: `debug`, `info`, `warn`, `error` |
 | `OMNI_INSECURE_SKIP_VERIFY` | No | `false` | Skip TLS verification for Omni connection |
 | `TRUENAS_MAX_CONCURRENT_CALLS` | No | `8` | Max concurrent JSON-RPC calls to TrueNAS |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | No | — | OpenTelemetry collector endpoint |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | No | none | OpenTelemetry collector endpoint |
 | `OTEL_EXPORTER_OTLP_INSECURE` | No | `true` | Use insecure gRPC for OTel |
 | `OTEL_SERVICE_NAME` | No | `omni-infra-provider-truenas` | OTel service name |
-| `PYROSCOPE_URL` | No | — | Pyroscope endpoint for continuous profiling |
+| `PYROSCOPE_URL` | No | none | Pyroscope endpoint for continuous profiling |
 | `PROVIDER_SINGLETON_ENABLED` | No | `true` | Fail fast if another instance holds the singleton lease for this `PROVIDER_ID` |
 | `PROVIDER_SINGLETON_REFRESH_INTERVAL` | No | `15s` | Lease heartbeat cadence |
 | `PROVIDER_SINGLETON_STALE_AFTER` | No | `45s` | Stale-lease takeover threshold (must be ≥ 2× refresh) |
@@ -322,7 +331,8 @@ Upstream reference: https://docs.siderolabs.com/kubernetes-guides/monitoring-and
 
 | Error | Cause | Fix |
 |---|---|---|
-| `TrueNAS API unreachable` | Can't connect to TrueNAS | **Socket:** Check volume mount. **WebSocket:** Check `TRUENAS_HOST` is reachable and `TRUENAS_API_KEY` is valid. |
+| `TrueNAS API unreachable` or `failed to connect via websocket` | Can't connect to TrueNAS | Check that `TRUENAS_HOST` is reachable. For a self-signed certificate, set `TRUENAS_INSECURE_SKIP_VERIFY=true`. |
+| `TrueNAS rejected the login` or `TrueNAS login failed` | TrueNAS is reachable, but the login did not succeed | The message names the cause. See `docs/troubleshooting.md`. |
 | `pool "X" not found` | Pool name wrong or doesn't exist | Check pool name with `midclt call pool.query`. Names are case-sensitive. |
 | `network interface target "X" not found` | Interface doesn't exist | Check with `midclt call vm.device.nic_attach_choices`. May need to create a bridge first. |
 | `OMNI_ENDPOINT is required` | Missing env var | Set the `OMNI_ENDPOINT` environment variable. |

@@ -38,7 +38,7 @@ test-singleton:  ## Run singleton integration tests against a real Omni (require
 test-e2e:  ## Run all integration + cleanup tests against a real TrueNAS
 	go test -tags=integration ./internal/... -v -count=1 -timeout=300s -p 1
 
-test-record:  ## Re-record cassettes from live TrueNAS (requires TRUENAS_TEST_HOST + TRUENAS_TEST_API_KEY)
+test-record:  ## Record TrueNAS 27 cassettes from live TrueNAS (requires TRUENAS_TEST_HOST, TRUENAS_TEST_API_KEY, TRUENAS_TEST_API_USERNAME, TRUENAS_TEST_POOL, TRUENAS_TEST_NETWORK_INTERFACE)
 	RECORD_CASSETTES=1 go test ./internal/... -v -count=1 -timeout=300s -p 1 -run "TestIntegration_|TestContract_|TestStepOrchestration_|TestStepOrchestration_MaybeResizeZvol"
 
 lint:

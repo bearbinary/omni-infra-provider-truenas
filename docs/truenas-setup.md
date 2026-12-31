@@ -1,6 +1,6 @@
 # TrueNAS Setup Guide
 
-Step-by-step instructions for configuring TrueNAS SCALE to work with the Omni infrastructure provider. This covers everything that needs to be set up on the TrueNAS side — the provider handles the rest automatically.
+Step-by-step instructions for configuring TrueNAS to work with the Omni infrastructure provider. This covers everything that needs to be set up on the TrueNAS side. The provider handles the rest automatically.
 
 For the overall deployment walkthrough (including Omni account, provider installation, and cluster creation), see the [Getting Started](getting-started.md) guide.
 
@@ -8,7 +8,7 @@ For the overall deployment walkthrough (including Omni account, provider install
 
 ## Prerequisites
 
-- TrueNAS SCALE 25.04+ (Fangtooth) — check in **Dashboard** or **System > General**
+- TrueNAS 25.04 or later. TrueNAS 27 is the primary version. Check your version in **Dashboard** or **System > General**
 - A ZFS pool with available space
 - Admin access to the TrueNAS web UI
 
@@ -172,7 +172,16 @@ sudo midclt call group.update "$GROUP_ID" "{\"users\": $NEW}"
 
 Use this key as `TRUENAS_API_KEY` in your provider config.
 
+**Set the login variables:**
+
+- `TRUENAS_API_USERNAME`: the account that owns the key, `omni-provider` in this guide. The variable is optional today, but set it now. Without it, the provider uses the old `auth.login_with_api_key` method and logs a deprecation warning at startup. TrueNAS 27 deprecates that method and TrueNAS 28 removes it, so the variable is required from 28.
+- `TRUENAS_AUTH_MECHANISM`: leave this at `auto` (the default) unless you need to force `plain` or `scram`. [Architecture > Login](architecture.md#login) describes each value.
+
 ### Can scoped privileges work instead?
+
+**New scoped privileges are not an option on TrueNAS 27 and later.** TrueNAS 27 [deprecates privileges built from individual roles](https://github.com/truenas/middleware/pull/20128). An existing one keeps working on 27 and is removed in 28. While it exists, TrueNAS 27 shows the alert "Using custom privilege sets is deprecated and will be removed in TrueNAS 28." To clear it, confirm that `omni-provider` is in `builtin_administrators`, and add it if it is not. Then delete the custom privilege. This project has not verified these steps on a live TrueNAS 27 system.
+
+The rest of this section applies to TrueNAS 25.x.
 
 Empirically, no — not in TrueNAS 25.10.1. A custom privilege with these 13 roles covers every JSON-RPC method the provider calls:
 
@@ -204,7 +213,7 @@ Before deploying the provider, verify everything is set up:
 
 | Item | How to Check | Expected |
 |------|-------------|----------|
-| TrueNAS version | Dashboard | 25.04+ (Fangtooth) |
+| TrueNAS version | Dashboard | 25.04 or later |
 | ZFS pool | **Storage** | Pool visible with free space |
 | Network bridge | **Network > Interfaces** | Bridge has an IP, VMs can reach it |
 | NFS service | **System > Services** | Running, auto-start enabled |
@@ -224,4 +233,4 @@ Once everything checks out, proceed to [install the provider](getting-started.md
 | NFS service not running | Pods stuck in `ContainerCreating` | Enable NFS under **System > Services** |
 | NFS share not authorized for cluster subnet | `mount: permission denied` | Add your cluster subnet to **Authorized Networks** on the share |
 | MTU mismatch | Dropped packets, poor storage performance | Set the same MTU on the bridge, switch ports, and VM NIC config |
-| Using TrueNAS SCALE < 25.04 | Provider fails at startup | Upgrade to 25.04+ (Fangtooth) |
+| Using TrueNAS older than 25.04 | Provider fails at startup | Upgrade to 25.04 or later |

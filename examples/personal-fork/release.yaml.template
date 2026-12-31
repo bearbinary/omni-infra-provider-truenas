@@ -33,7 +33,7 @@ name: Release-Example-Personal-Fork
 # What this workflow does NOT do (intentional):
 #   - Publish a `preview` / `{major}.{minor}` channel.
 #   - Sign the image with cosign or attest an SBOM.
-#   - Build multi-arch. `linux/amd64` covers TrueNAS SCALE; add
+#   - Build multi-arch. `linux/amd64` covers TrueNAS; add
 #     `linux/arm64` under `platforms:` if you need it.
 #   - Enforce the CHANGELOG.md release-notes extraction / immutable-release
 #     guard from the upstream workflow.
