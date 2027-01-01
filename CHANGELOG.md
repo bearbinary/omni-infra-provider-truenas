@@ -4,6 +4,26 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Security
+- **Go toolchain and modules bumped to clear 31 `govulncheck` advisories.**
+  - Go toolchain 1.26.5 → 1.26.12.
+  - `golang.org/x/net` v0.57.0 → v0.64.0.
+  - `google.golang.org/grpc` v1.82.1 → v1.83.2.
+  - `github.com/klauspost/compress` v1.19.1 → v1.20.5.
+  - OpenTelemetry API, SDK, metric and trace modules v1.44.0 → v1.47.0.
+    The log API and log SDK move from v0.20.0 to v1.47.0, their first
+    stable release. The log exporters move from v0.20.0 to v0.23.0, and
+    the `otelzap` bridge from v0.19.0 to v0.21.0.
+  - These bumps also raise `github.com/stretchr/testify` v1.11.1 → v1.12.1,
+    `google.golang.org/protobuf` to v1.36.12, `golang.org/x/mod`
+    v0.38.0 → v0.42.0, `golang.org/x/sync` v0.22.0 → v0.25.0, and
+    `golang.org/x/tools` v0.48.0 → v0.52.0.
+  - Behavior changes from OpenTelemetry: OTLP over HTTP now reads
+    `Retry-After` as seconds instead of nanoseconds, and a log flush at
+    shutdown now returns export errors. The provider already sends full
+    per-signal URLs, so the new `WithEndpointURL` path rule does not
+    affect it.
+
 ### Fixed
 - **The provider starts on TrueNAS 27 when `DEFAULT_NETWORK_INTERFACE` is
   set.** v0.16.2 and earlier exit there with
