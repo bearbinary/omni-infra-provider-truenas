@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/bearbinary/omni-infra-provider-truenas/internal/client"
+	"github.com/bearbinary/omni-infra-provider-truenas/internal/resources/meta"
 	"github.com/bearbinary/omni-infra-provider-truenas/internal/testutil"
 )
 
@@ -155,27 +157,36 @@ func TestIntegration_ISOCleanup_AllStale(t *testing.T) {
 }
 
 func TestIntegration_ISOCleanup_SkipsWhenActive(t *testing.T) {
+	if os.Getenv("TRUENAS_TEST_HOST") == "" && !testutil.InReplay27(t) {
+		t.Skip("frozen cassette predates the temporary ISO dataset")
+	}
+
 	c := testClient(t)
 	ctx := context.Background()
 	pool := testPool(t)
 	logger := testLogger(t)
 
-	isoDir := "/mnt/" + pool + "/talos-iso"
+	// The cleaner sweeps <Pool>/talos-iso, so a temporary parent as Pool keeps it off the shared dataset.
+	tempPool := pool + "/talos-iso-test-" + time.Now().Format("150405")
+	isoDataset := tempPool + "/talos-iso"
 
-	// Ensure ISO dataset exists
-	err := c.EnsureDataset(ctx, pool+"/talos-iso")
+	_, err := c.CreateDataset(ctx, client.CreateDatasetRequest{Name: tempPool, Type: "FILESYSTEM"})
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		c.DeleteDataset(context.Background(), isoDataset) //nolint:errcheck
+		c.DeleteDataset(context.Background(), tempPool)   //nolint:errcheck
+	})
+
+	_, err = c.CreateDataset(ctx, client.CreateDatasetRequest{Name: isoDataset, Type: "FILESYSTEM"})
 	require.NoError(t, err)
 
 	// Upload a test ISO
-	testISO := isoDir + "/active_test_keep.iso"
+	testISO := "/mnt/" + isoDataset + "/active_test_keep.iso"
 	require.NoError(t, c.UploadFile(ctx, testISO, strings.NewReader("keep me"), 7))
 
-	t.Cleanup(func() {
-		// Can't delete individual files via API, but the test ISO is harmless
-	})
-
 	// Run cleanup with "active_test_keep" as active — should skip cleanup
-	cleaner := New(c, Config{Pool: pool}, logger,
+	cleaner := New(c, Config{Pool: tempPool}, logger,
 		func() map[string]bool {
 			return map[string]bool{"active_test_keep": true}
 		},
@@ -191,6 +202,19 @@ func TestIntegration_ISOCleanup_SkipsWhenActive(t *testing.T) {
 }
 
 // --- Orphan VM Cleanup ---
+
+func vmsExcept(vms []client.VM, id int) []client.VM {
+	return slices.DeleteFunc(vms, func(vm client.VM) bool { return vm.ID == id })
+}
+
+func trackedZvolsForVMs(vms []client.VM) []client.ManagedZvol {
+	var requestIDs []string
+	for _, vm := range vms {
+		requestIDs = append(requestIDs, meta.ParseRequestIDFromDescription(vm.Description))
+	}
+
+	return managedZvols(requestIDs...)
+}
 
 func TestIntegration_OrphanVMCleanup(t *testing.T) {
 	// v0.15.3: cleanup now reads request-id from the VM description
@@ -212,12 +236,13 @@ func TestIntegration_OrphanVMCleanup(t *testing.T) {
 	orphanName := "omni_cleanup_test_orphan"
 
 	vm, err := c.CreateVM(ctx, client.CreateVMRequest{
-		Name:       orphanName,
-		VCPUs:      1,
-		Memory:     512,
-		Bootloader: "UEFI",
-		Autostart:  false,
-		CPUMode:    "HOST-PASSTHROUGH",
+		Name:        orphanName,
+		Description: "Managed by Omni infra provider (request-id: cleanup-test-orphan)",
+		VCPUs:       1,
+		Memory:      512,
+		Bootloader:  "UEFI",
+		Autostart:   false,
+		CPUMode:     "HOST-PASSTHROUGH",
 	})
 	require.NoError(t, err)
 
@@ -230,12 +255,13 @@ func TestIntegration_OrphanVMCleanup(t *testing.T) {
 	trackedName := "omni_cleanup_test_tracked"
 
 	trackedVM, err := c.CreateVM(ctx, client.CreateVMRequest{
-		Name:       trackedName,
-		VCPUs:      1,
-		Memory:     512,
-		Bootloader: "UEFI",
-		Autostart:  false,
-		CPUMode:    "HOST-PASSTHROUGH",
+		Name:        trackedName,
+		Description: "Managed by Omni infra provider (request-id: cleanup-test-tracked)",
+		VCPUs:       1,
+		Memory:      512,
+		Bootloader:  "UEFI",
+		Autostart:   false,
+		CPUMode:     "HOST-PASSTHROUGH",
 	})
 	require.NoError(t, err)
 
@@ -244,21 +270,19 @@ func TestIntegration_OrphanVMCleanup(t *testing.T) {
 		c.DeleteVM(context.Background(), trackedVM.ID)     //nolint:errcheck
 	})
 
-	// Run cleanup — the tracked VM has a backing zvol, the orphan does not
+	// Run cleanup with every VM except the orphan tracked
 	cleaner := New(c, Config{Pool: pool}, logger,
 		func() map[string]bool { return map[string]bool{} },
 		nil,
 	)
 
-	// Build managed zvols list: only the tracked VM has a backing zvol.
-	// The orphan VM has no backing zvol, so cleanup should remove it.
-	trackedRequestID := strings.TrimPrefix(trackedName, "omni_")
-	trackedRequestID = strings.ReplaceAll(trackedRequestID, "_", "-")
-	managedZvols := []client.ManagedZvol{
-		{Path: pool + "/omni-vms/" + trackedRequestID, RequestID: trackedRequestID},
-	}
+	// The sweep covers the whole NAS: any VM left out of the tracked set is deleted.
+	vmsBeforeSweep, err := c.ListVMs(ctx)
+	require.NoError(t, err)
 
-	cleaner.cleanupOrphanVMs(ctx, managedZvols, nil)
+	mustSurvive := vmsExcept(vmsBeforeSweep, vm.ID)
+
+	cleaner.cleanupOrphanVMs(ctx, trackedZvolsForVMs(mustSurvive), nil)
 
 	// Orphan VM should be gone
 	found, err := c.FindVMByName(ctx, orphanName)
@@ -269,6 +293,18 @@ func TestIntegration_OrphanVMCleanup(t *testing.T) {
 	found, err = c.FindVMByName(ctx, trackedName)
 	require.NoError(t, err)
 	assert.NotNil(t, found, "tracked VM should not be deleted")
+
+	remainingVMs, err := c.ListVMs(ctx)
+	require.NoError(t, err)
+
+	var remainingIDs []int
+	for _, remaining := range remainingVMs {
+		remainingIDs = append(remainingIDs, remaining.ID)
+	}
+
+	for _, survivor := range mustSurvive {
+		assert.Contains(t, remainingIDs, survivor.ID, "VM %q should not be deleted", survivor.Name)
+	}
 }
 
 // --- Orphan Zvol Cleanup ---

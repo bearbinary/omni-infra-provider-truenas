@@ -3,6 +3,7 @@ package cleanup
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -226,6 +227,43 @@ func TestCleanupOrphanVMs_DeletesOrphans(t *testing.T) {
 
 	cl.cleanupOrphanVMs(context.Background(), managedZvols("active-vm"), nil)
 	assert.Equal(t, []int{2}, deleted, "should only delete orphan omni_ VMs whose zvol is gone")
+}
+
+func TestCleanupOrphanVMs_TrackingPreExistingVMs_DeletesOnlyTestOrphan(t *testing.T) {
+	preExisting := []client.VM{
+		{ID: 1, Name: "omni_truenas_talos_cp_1", Description: "Managed by Omni infra provider (request-id: talos-cp-1)"},
+		{ID: 2, Name: "omni_truenas_talos_worker_1", Description: "Managed by Omni infra provider (request-id: talos-worker-1)"},
+		{ID: 3, Name: "omni_legacy", Description: "Managed by Omni infra provider"},
+		{ID: 4, Name: "plex"},
+	}
+	testOrphan := client.VM{ID: 5, Name: "omni_test_orphan", Description: "Managed by Omni infra provider (request-id: test-orphan)"}
+
+	var stopped, deleted []int
+	cl := testCleaner(func(method string, params json.RawMessage) (any, error) {
+		switch method {
+		case "vm.query":
+			return append(slices.Clone(preExisting), testOrphan), nil
+		case "vm.stop", "vm.delete":
+			var args []json.RawMessage
+			require.NoError(t, json.Unmarshal(params, &args))
+			var id int
+			require.NoError(t, json.Unmarshal(args[0], &id))
+			if method == "vm.stop" {
+				stopped = append(stopped, id)
+			} else {
+				deleted = append(deleted, id)
+			}
+		}
+		return nil, nil
+	}, map[string]bool{})
+
+	vmsOnNAS, err := cl.client.ListVMs(context.Background())
+	require.NoError(t, err)
+
+	cl.cleanupOrphanVMs(context.Background(), trackedZvolsForVMs(vmsExcept(vmsOnNAS, testOrphan.ID)), nil)
+
+	assert.Equal(t, []int{testOrphan.ID}, stopped, "must not stop pre-existing VMs")
+	assert.Equal(t, []int{testOrphan.ID}, deleted, "must not delete pre-existing VMs")
 }
 
 func TestCleanupOrphanVMs_SkipsNonOmniVMs(t *testing.T) {

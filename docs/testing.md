@@ -46,6 +46,24 @@ make test-record
 
 Record with a pool named `default` and an interface named `vlan100`, because some tests compare those names with the recorded responses on replay. If `TRUENAS_TEST_API_USERNAME` is not set, recording fails with `TRUENAS_TEST_API_USERNAME must be set to record cassettes`. A test that fails or skips saves no recording.
 
+### What `make test-record` and `make test-e2e` do on the NAS
+
+> **Warning:** In v0.16.2 and earlier, and in unreleased commits before this fix, the orphan cleanup test could delete every provider-managed VM on the NAS. Do not run `make test-record` or `make test-e2e` from an older checkout on a NAS that hosts a live cluster.
+
+Both targets create and delete temporary VMs, zvols, and datasets. Some names are fixed, and others end in a generated number or timestamp:
+
+- Datasets under `<pool>/omni-integration-test-*`
+- The dataset `<pool>/omni-contract-test-iso`
+- Zvols under `<pool>/omni-vms`, the parent dataset that the provider also uses
+- Temporary ISO datasets named `<pool>/talos-iso-test-*`. The tests do not touch the shared `<pool>/talos-iso` dataset.
+- A nested dataset named `<pool>/inttest-*`
+
+The orphan cleanup test runs the real cleanup against every VM on the NAS. It passes every VM except its own orphan as tracked, so the cleanup deletes only that orphan.
+
+Neither target runs the singleton lease tests, because those tests take the real provider lease in Omni. To run them, use `make test-singleton`.
+
+Recorded cassettes contain the VM names and descriptions that `vm.query` returns, including those of VMs that the tests did not create. Review the cassettes before you commit them.
+
 ---
 
 ## Unit Tests

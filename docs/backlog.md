@@ -137,6 +137,8 @@ Pressure-based autoscaling of TrueNAS-provisioned clusters via the `omni-infra-p
 - **`TestIntegration_WebSocketReconnect` logs in without a username**: pass `TRUENAS_TEST_API_USERNAME`, because TrueNAS 28 removes the old login. ([#97](https://github.com/bearbinary/omni-infra-provider-truenas/issues/97))
 - **`CI_REQUIRE_CASSETTES` and the two cassette sets**: decide how the gate treats each set once the 27 set is recorded, because it checks only the frozen 25.x set today. The decision is deferred until then. ([#98](https://github.com/bearbinary/omni-infra-provider-truenas/issues/98))
 - **Outdated cassette age comments**: the comment on `DefaultCassetteMaxAgeDays` still describes the 2026-04-10 recordings, and a comment in `internal/autoscaler/capacity_cassette_test.go` says 90 days while the limit is 180. ([#99](https://github.com/bearbinary/omni-infra-provider-truenas/issues/99))
+- **Live tests can delete a dataset they did not create**: tests with a fixed dataset name adopt an existing dataset of that name and delete it afterwards. `TestIntegration_FullProvisionDeprovision` also has no cleanup when it fails midway, so it leaves its VM and zvol behind.
+- **Cassettes record every VM on the NAS**: unfiltered `vm.query` responses put every VM name and description into the recorded cassettes.
 
 ### `scripts/verify-api-key-roles`
 - **Plain login only**: the script ignores `TRUENAS_AUTH_MECHANISM`, so it sends the API key even when the provider is set to `scram`. ([#100](https://github.com/bearbinary/omni-infra-provider-truenas/issues/100))

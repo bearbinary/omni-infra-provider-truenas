@@ -35,11 +35,14 @@ test-integration:  ## Run client integration tests against a real TrueNAS
 test-singleton:  ## Run singleton integration tests against a real Omni (requires OMNI_ENDPOINT + OMNI_SERVICE_ACCOUNT_KEY)
 	go test -v -count=1 -timeout=120s -run "TestIntegration_" ./internal/singleton/
 
-test-e2e:  ## Run all integration + cleanup tests against a real TrueNAS
-	go test -tags=integration ./internal/... -v -count=1 -timeout=300s -p 1
+# The singleton live tests take the real Omni provider lease; only test-singleton runs them.
+LIVE_TEST_PACKAGES = $$(go list ./internal/... | grep -v '/internal/singleton$$')
 
-test-record:  ## Record TrueNAS 27 cassettes from live TrueNAS (requires TRUENAS_TEST_HOST, TRUENAS_TEST_API_KEY, TRUENAS_TEST_API_USERNAME, TRUENAS_TEST_POOL, TRUENAS_TEST_NETWORK_INTERFACE)
-	RECORD_CASSETTES=1 go test ./internal/... -v -count=1 -timeout=300s -p 1 -run "TestIntegration_|TestContract_|TestStepOrchestration_|TestStepOrchestration_MaybeResizeZvol"
+test-e2e:  ## Run all integration + cleanup tests except the singleton package against a real TrueNAS
+	go test -tags=integration $(LIVE_TEST_PACKAGES) -v -count=1 -timeout=300s -p 1
+
+test-record:  ## Record TrueNAS 27 cassettes from live TrueNAS, except the singleton package (requires TRUENAS_TEST_HOST, TRUENAS_TEST_API_KEY, TRUENAS_TEST_API_USERNAME, TRUENAS_TEST_POOL, TRUENAS_TEST_NETWORK_INTERFACE)
+	RECORD_CASSETTES=1 go test $(LIVE_TEST_PACKAGES) -v -count=1 -timeout=300s -p 1 -run "TestIntegration_|TestContract_|TestStepOrchestration_|TestStepOrchestration_MaybeResizeZvol"
 
 lint:
 	golangci-lint run ./...

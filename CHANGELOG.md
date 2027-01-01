@@ -33,6 +33,12 @@ All notable changes to this project are documented here.
   starts with `TrueNAS is rate-limiting logins` and is not reported as a
   refused login. In `auto`, a rate-limited `auth.mechanism_choices` call
   no longer leads to a plain login that sends the API key.
+- **Live cleanup tests no longer touch resources they did not create.** The
+  orphan-VM cleanup test could delete every provider-managed VM on the NAS,
+  and the ISO cleanup test could recreate the shared ISO dataset. Both are
+  now scoped to resources that the tests create. `make test-record` and
+  `make test-e2e` no longer run the singleton lease tests, which take the
+  real provider lease in Omni.
 
 ### Reliability
 - **WebSocket `Close()` no longer races with in-flight `Call`/`UploadFile`.** Reported and fixed by Emil Larsson ([@emil-jacero](https://github.com/emil-jacero)) in a downstream fork ([`emil-jacero/omni-infra-provider-truenas@b7d9475`](https://github.com/emil-jacero/omni-infra-provider-truenas/commit/b7d9475e40250627e21abc56a2fa866520ca745a)); cherry-picked with author attribution preserved. `Close` flipped `t.closed = true` only *after* `wg.Wait()` returned, so a concurrent `Call` or `UploadFile` could `wg.Add(1)` at the exact moment `Wait`'s counter hit zero — the interleaving `sync.WaitGroup` forbids, panicking the provider with `sync: WaitGroup is reused before previous Wait has returned` in a loop shortly after reconnects. Fix flips `closed` under `connMu`'s write lock *before* `Wait`, and gates `wg.Add(1)` in `Call`/`UploadFile` on the same flag under the read lock so an in-flight `Add` is guaranteed to land before `Close`'s `Wait` can start. `Close` is idempotent now (repeated/concurrent calls no-op after the first). Ships with `TestWS_CloseDoesNotRaceWithConcurrentCalls`.
