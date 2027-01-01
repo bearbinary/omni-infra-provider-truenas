@@ -108,7 +108,7 @@ Pressure-based autoscaling of TrueNAS-provisioned clusters via the `omni-infra-p
 ## TrueNAS 27 and 28 Follow-ups
 
 ### Login and SCRAM
-- **gs2 flag `y` on the unbound SCRAM fallback**: try it against a real TrueNAS 27, because it lets the server detect that someone stripped the channel binding. A bound login works on a live 27.0.1, but whether TrueNAS accepts the flag is unverified. ([#73](https://github.com/bearbinary/omni-infra-provider-truenas/issues/73))
+- **gs2 flag `y` on the unbound SCRAM fallback**: TrueNAS 27.0.1 refuses `y` with `AUTH_ERR` at the final round and accepts `n`, so the fallback keeps `n`. Test `y` again on TrueNAS 28, because it would let the server detect that someone stripped the channel binding. ([#73](https://github.com/bearbinary/omni-infra-provider-truenas/issues/73))
 - **ISO upload without the API key in a Bearer header**: find another upload path, because SCRAM covers only the WebSocket login. ([#74](https://github.com/bearbinary/omni-infra-provider-truenas/issues/74))
 - **Reconnect holds the connection lock through dial, login, and SCRAM key derivation**: `Close()` and callers with short deadlines wait behind it, measured at tens of seconds against a slow server. ([#75](https://github.com/bearbinary/omni-infra-provider-truenas/issues/75))
 - **Unbound login for certificate types with no defined binding (Ed25519)**: with `TRUENAS_INSECURE_SKIP_VERIFY=true`, this still ends in an unbound SCRAM login with only a warning. ([#76](https://github.com/bearbinary/omni-infra-provider-truenas/issues/76))
